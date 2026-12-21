@@ -131,17 +131,18 @@
                 </nav>
                 <div class="home-icons flex items-center gap-2">
                     <button @click.stop="toggleHeaderSearch()" class="icon-btn !w-9 !h-9" :class="{ '!bg-ink !text-inv': hs.open }" :title="'Search ' + currentSection.label.toLowerCase()"><i class="fa-solid fa-magnifying-glass text-sm"></i></button>
-                    <button @click.stop="openSettings()" class="icon-btn !w-9 !h-9" title="Settings"><i class="fa-solid fa-gear text-sm"></i></button>
-                    <button @click.stop="openTracker('feedback')" class="icon-btn !w-9 !h-9 relative" title="Feedback — ideas &amp; bugs"><i class="fa-solid fa-lightbulb text-sm"></i><span v-if="fbBadge" class="fb-badge">{{ fbBadge }}</span></button>
+                    <button @click.stop="openSettings()" class="icon-btn !w-9 !h-9 hdr-more" title="Settings"><i class="fa-solid fa-gear text-sm"></i></button>
+                    <button @click.stop="openTracker('feedback')" class="icon-btn !w-9 !h-9 relative hdr-more" title="Feedback — ideas &amp; bugs"><i class="fa-solid fa-lightbulb text-sm"></i><span v-if="fbBadge" class="fb-badge">{{ fbBadge }}</span></button>
                     <span class="hdr-space" aria-hidden="true"></span>
-                    <button v-if="songsOn" @click.stop="openMusic()" class="icon-btn !w-9 !h-9" title="Music"><i class="fa-solid fa-music text-sm"></i></button>
+                    <button v-if="songsOn" @click.stop="openMusic()" class="icon-btn !w-9 !h-9 hdr-more" title="Music"><i class="fa-solid fa-music text-sm"></i></button>
                     <button @click.stop="notifOpen = !notifOpen; friendsOpen = false; invOpen = false" class="icon-btn !w-9 !h-9 relative" title="Notifications">
                         <i class="fa-solid fa-bell text-sm"></i>
                         <span v-if="unreadCount" class="notif-dot">{{ unreadCount > 9 ? '9+' : unreadCount }}</span>
                     </button>
-                    <button @click.stop="toggleInvites" class="icon-btn !w-9 !h-9 relative" :class="{ '!bg-ink !text-inv': invOpen, 'inv-pulse': invPulse && !invOpen }" title="Invites — friend requests, watch buddies, watch together"><i class="fa-solid fa-envelope text-sm"></i><span v-if="invCount" class="notif-dot inv-dot">{{ invCount > 9 ? '9+' : invCount }}</span></button>
-                    <button @click.stop="friendsOpen = !friendsOpen; notifOpen = false; invOpen = false" class="icon-btn !w-9 !h-9 relative" :class="{ '!bg-ink !text-inv': friendsOpen }" title="Friends"><i class="fa-solid fa-user-group text-sm"></i></button>
+                    <button @click.stop="toggleInvites" class="icon-btn !w-9 !h-9 relative hdr-more" :class="{ '!bg-ink !text-inv': invOpen, 'inv-pulse': invPulse && !invOpen }" title="Invites — friend requests, watch buddies, watch together"><i class="fa-solid fa-envelope text-sm"></i><span v-if="invCount" class="notif-dot inv-dot">{{ invCount > 9 ? '9+' : invCount }}</span></button>
+                    <button @click.stop="friendsOpen = !friendsOpen; notifOpen = false; invOpen = false" class="icon-btn !w-9 !h-9 relative hdr-more" :class="{ '!bg-ink !text-inv': friendsOpen }" title="Friends"><i class="fa-solid fa-user-group text-sm"></i></button>
                     <button @click.stop="openTracker('chat')" class="icon-btn !w-9 !h-9 relative" title="Chat"><i class="fa-solid fa-comment-dots text-sm"></i><span v-if="chatUnread" class="notif-dot">{{ chatUnread > 9 ? '9+' : chatUnread }}</span></button>
+                    <button @click.stop="toggleMore" class="icon-btn !w-9 !h-9 relative hdr-dots" :class="{ '!bg-ink !text-inv': moreOpen, 'inv-pulse': invPulse && !moreOpen }" title="More" aria-haspopup="menu" :aria-expanded="moreOpen"><i class="fa-solid fa-ellipsis text-sm"></i><span v-if="moreBadge" class="notif-dot">{{ moreBadge > 9 ? '9+' : moreBadge }}</span></button>
                     <button @click.stop="openTracker('profile')" class="relative" title="Profile">
                         <user-avatar :user="currentProfile" :size="36"></user-avatar>
                         <span v-if="pendingRequests.length" class="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-pink ring-2 ring-base"></span>
@@ -149,8 +150,40 @@
                 </div>
             </header>
 
-            <main class="relative z-10 grid lg:grid-cols-[1.05fr_1fr] items-center gap-10 px-6 md:px-12 xl:px-28 pt-14 md:pt-20 lg:pt-10 pb-28 min-h-[calc(100dvh-72px)]">
-                <div class="max-w-2xl">
+            <main class="home-main relative z-10 grid lg:grid-cols-[1.05fr_1fr] items-center gap-10 px-6 md:px-12 xl:px-28 pt-14 md:pt-20 lg:pt-10 pb-28 min-h-[calc(100dvh-72px)]" :class="{ 'is-busy': homeBusy }">
+                <div class="home-left max-w-2xl min-w-0">
+                    <!-- v1.9.0 once you're watching something: your things first, the big logo steps back -->
+                    <template v-if="homeBusy">
+                        <p class="kicker intro-el i-rise" style="--d:0">// {{ homeHello.toLowerCase() }}</p>
+                        <h1 class="hm-name intro-el i-rise" style="--d:1">{{ currentProfile?.username || 'anicoop' }}</h1>
+                        <section v-if="!soloReady || homeCont.length" class="mt-6 intro-el i-rise" style="--d:2">
+                            <h2 class="hm-h">Continue</h2>
+                            <div class="hm-row">
+                                <template v-if="!soloReady"><div v-for="n in 2" :key="n" class="hm-card skeleton"></div></template>
+                                <div v-for="x in (soloReady ? homeCont : [])" :key="x.anime.id" class="hm-card" role="button" tabindex="0" @click.stop="continueItem(x)" @keydown.enter.self="continueItem(x)" :style="{ '--c': x.sec.color }">
+                                    <img :src="x.anime.bannerImage || x.anime.coverImage?.large" loading="lazy" decoding="async" alt="">
+                                    <span class="hm-shade"></span>
+                                    <span class="hm-body">
+                                        <span class="hm-kind"><i class="fa-solid" :class="x.sec.icon"></i>{{ x.withNames ? 'with ' + x.withNames : x.sec.tiny || x.sec.short }}</span>
+                                        <button class="hm-title" @click.stop="fetchAnimeDetails(x.anime)" title="Open its page">{{ titleOf(x.anime) }}</button>
+                                        <span class="hm-ep">{{ x.unit }} {{ x.progress || 0 }}<template v-if="x.anime.type !== 'GAME'"> / {{ x.anime.episodes || '?' }}</template><span v-if="x.fresh" class="cw-new">{{ x.fresh }} new</span></span>
+                                        <span class="hm-bar"><i :style="{ width: progressPct(x) + '%' }"></i></span>
+                                    </span>
+                                    <button class="hm-plus" @click.stop="bumpEpisode(x)" :title="'Add one to ' + titleOf(x.anime)">+1</button>
+                                </div>
+                            </div>
+                        </section>
+                        <h2 class="hm-h mt-7 intro-el i-rise" style="--d:3">Sections</h2>
+                        <div class="hm-worlds intro-el i-rise" style="--d:3">
+                            <button v-for="s in sectionList" :key="s.id" @click.stop="openSection(s.id)" @mouseenter="warmSection(s.id)" @touchstart.passive="warmSection(s.id)" class="hm-world" :style="{ '--c': s.color }">
+                                <span class="tile-icon"><i :class="s.icon" class="fa-solid"></i></span><span class="hm-wn">{{ s.tiny || s.short }}</span><span class="hm-wc">{{ sectionCounts[s.id] || 0 }}</span>
+                            </button>
+                            <button @click.stop="openGym" class="hm-world" :style="{ '--c': GYM_TILE.color }"><span class="tile-icon"><i :class="GYM_TILE.icon" class="fa-solid"></i></span><span class="hm-wn">{{ GYM_TILE.label }}</span></button>
+                            <!-- (fills the last spot of the 3 columns) -->
+                            <button v-if="sectionList.length % 3 === 1" @click.stop="openTracker('solo'); openRandomSoon()" class="hm-world" style="--c: #B490F5" title="Can't decide? Roll a random pick"><span class="tile-icon hm-dice"><i class="fa-solid fa-dice"></i></span><span class="hm-wn">Random</span></button>
+                        </div>
+                    </template>
+                    <template v-else>
                     <p class="kicker intro-el i-rise" style="--d:0">// co-op watchlists for you + your squad</p>
                     <h1 class="mt-5 flex items-baseline flex-wrap intro-el i-rise" style="--d:1">
                         <span class="font-display font-brand font-black text-ink text-[64px] sm:text-[92px] xl:text-[118px] leading-[.9] tracking-[-0.045em]">anicoop</span>
@@ -181,7 +214,8 @@
                             <i class="fa-solid fa-arrow-right text-xs text-mute ml-auto tile-arrow"></i>
                         </button>
                     </div>
-                    <button @click.stop="openTracker('solo'); openRandomSoon()" class="mt-6 text-sm font-semibold text-sub hover:text-ink transition-colors intro-el i-late" style="--d:4"><i class="fa-solid fa-dice text-lilac mr-2"></i>Can't decide? Roll a random pick</button>
+                    </template>
+                    <button v-if="!homeBusy || sectionList.length % 3 !== 1" @click.stop="openTracker('solo'); openRandomSoon()" class="mt-6 text-sm font-semibold text-sub hover:text-ink transition-colors intro-el i-late" style="--d:4"><i class="fa-solid fa-dice text-lilac mr-2"></i>Can't decide? Roll a random pick</button>
                 </div>
 
                 <!-- stage: players + poster stack -->
@@ -229,6 +263,26 @@
                     <div style="left: 24px; bottom: 60px" class="intro-el i-tag absolute z-30 px-3 py-1.5 rounded-md bg-base border border-line2 font-mono text-[10px] font-bold tracking-[.14em] text-ink pointer-events-none">
                         LINKED • {{ Math.max(2, friendsList.length + 1) }} PLAYERS
                     </div>
+                </div>
+
+                <!-- v1.9.0 new episodes + friends -->
+                <div v-if="homeBusy && (homeAiring.length || homeFriends.length)" class="hm-panels intro-el i-late" style="--d:0">
+                    <section v-if="homeAiring.length" class="hm-panel">
+                        <h2 class="hm-h">New episodes</h2>
+                        <button v-for="x in homeAiring" :key="x.key" class="hm-line" @click.stop="fetchAnimeDetails(x.anime)">
+                            <img :src="x.anime.coverImage?.large" loading="lazy" decoding="async" alt="">
+                            <span class="min-w-0 flex-grow"><b>{{ titleOf(x.anime) }}</b><small>Episode {{ x.ep }}</small></span>
+                            <span class="hm-when" :class="{ 'is-out': x.out }">{{ x.when }}</span>
+                        </button>
+                    </section>
+                    <section v-if="homeFriends.length" class="hm-panel">
+                        <h2 class="hm-h">Friends</h2>
+                        <button v-for="a in homeFriends" :key="a.id" class="hm-line" @click.stop="openActivity(a)">
+                            <user-avatar :user="personOf(a.user_id)" :size="36"></user-avatar>
+                            <span class="min-w-0 flex-grow"><b>{{ personOf(a.user_id).username }}</b><small class="line-clamp-2">{{ activityLine(a) }}</small></span>
+                            <span class="hm-when">{{ timeAgo(a.created_at) }}</span>
+                        </button>
+                    </section>
                 </div>
             </main>
 
@@ -285,17 +339,18 @@
                     </nav>
                     <div class="hdr-side flex items-center justify-end gap-2">
                         <button @click.stop="toggleHeaderSearch()" class="icon-btn !w-9 !h-9 hdr-search" :class="{ '!bg-ink !text-inv': hs.open }" :title="'Search ' + currentSection.label.toLowerCase()"><i class="fa-solid fa-magnifying-glass text-sm"></i></button>
-                        <button @click="openSettings()" class="icon-btn !w-9 !h-9 hdr-extra" title="Settings"><i class="fa-solid fa-gear text-sm"></i></button>
-                        <button @click="openTracker('feedback')" class="icon-btn !w-9 !h-9 hdr-extra relative" :class="{ '!bg-ink !text-inv': activeTab === 'feedback' && !selectedAnime && !viewUserId }" title="Feedback — ideas &amp; bugs"><i class="fa-solid fa-lightbulb text-sm"></i><span v-if="fbBadge" class="fb-badge">{{ fbBadge }}</span></button>
+                        <button @click="openSettings()" class="icon-btn !w-9 !h-9 hdr-extra hdr-more" title="Settings"><i class="fa-solid fa-gear text-sm"></i></button>
+                        <button @click="openTracker('feedback')" class="icon-btn !w-9 !h-9 hdr-extra relative hdr-more" :class="{ '!bg-ink !text-inv': activeTab === 'feedback' && !selectedAnime && !viewUserId }" title="Feedback — ideas &amp; bugs"><i class="fa-solid fa-lightbulb text-sm"></i><span v-if="fbBadge" class="fb-badge">{{ fbBadge }}</span></button>
                         <span class="hdr-space hdr-extra" aria-hidden="true"></span>
-                        <button v-if="songsOn" @click.stop="openMusic()" class="icon-btn !w-9 !h-9" title="Music"><i class="fa-solid fa-music text-sm"></i></button>
+                        <button v-if="songsOn" @click.stop="openMusic()" class="icon-btn !w-9 !h-9 hdr-more" title="Music"><i class="fa-solid fa-music text-sm"></i></button>
                     <button @click.stop="notifOpen = !notifOpen; friendsOpen = false; invOpen = false" class="icon-btn !w-9 !h-9 relative" title="Notifications">
                             <i class="fa-solid fa-bell text-sm"></i>
                             <span v-if="unreadCount" class="notif-dot">{{ unreadCount > 9 ? '9+' : unreadCount }}</span>
                         </button>
-                        <button @click.stop="toggleInvites" class="icon-btn !w-9 !h-9 relative" :class="{ '!bg-ink !text-inv': invOpen, 'inv-pulse': invPulse && !invOpen }" title="Invites — friend requests, watch buddies, watch together"><i class="fa-solid fa-envelope text-sm"></i><span v-if="invCount" class="notif-dot inv-dot">{{ invCount > 9 ? '9+' : invCount }}</span></button>
-                        <button @click.stop="friendsOpen = !friendsOpen; notifOpen = false; invOpen = false" class="icon-btn !w-9 !h-9 relative" :class="{ '!bg-ink !text-inv': friendsOpen }" title="Friends"><i class="fa-solid fa-user-group text-sm"></i></button>
+                        <button @click.stop="toggleInvites" class="icon-btn !w-9 !h-9 relative hdr-more" :class="{ '!bg-ink !text-inv': invOpen, 'inv-pulse': invPulse && !invOpen }" title="Invites — friend requests, watch buddies, watch together"><i class="fa-solid fa-envelope text-sm"></i><span v-if="invCount" class="notif-dot inv-dot">{{ invCount > 9 ? '9+' : invCount }}</span></button>
+                        <button @click.stop="friendsOpen = !friendsOpen; notifOpen = false; invOpen = false" class="icon-btn !w-9 !h-9 relative hdr-more" :class="{ '!bg-ink !text-inv': friendsOpen }" title="Friends"><i class="fa-solid fa-user-group text-sm"></i></button>
                         <button @click="switchTab('chat')" class="icon-btn !w-9 !h-9 relative" :class="{ '!bg-ink !text-inv': activeTab === 'chat' && !selectedAnime && !viewUserId && !entity }" title="Chat"><i class="fa-solid fa-comment-dots text-sm"></i><span v-if="chatUnread" class="notif-dot">{{ chatUnread > 9 ? '9+' : chatUnread }}</span></button>
+                        <button @click.stop="toggleMore" class="icon-btn !w-9 !h-9 relative hdr-dots" :class="{ '!bg-ink !text-inv': moreOpen, 'inv-pulse': invPulse && !moreOpen }" title="More" aria-haspopup="menu" :aria-expanded="moreOpen"><i class="fa-solid fa-ellipsis text-sm"></i><span v-if="moreBadge" class="notif-dot">{{ moreBadge > 9 ? '9+' : moreBadge }}</span></button>
                         <button @click="switchTab('profile')" class="relative hidden sm:block" title="Profile">
                             <user-avatar :user="currentProfile" :size="36"></user-avatar>
                             <span v-if="pendingRequests.length" class="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-pink ring-2 ring-base"></span>
@@ -2792,7 +2847,7 @@
 
                 <!-- ===== SOLO & SQUAD LISTS ===== -->
                 <main v-else-if="activeTab === 'solo'" :key="activeTab + '-' + section" class="w-full px-4 md:px-8 xl:px-16 pt-8 md:pt-12 pb-28 md:pb-20">
-                    <div class="flex flex-wrap items-end justify-between gap-4">
+                    <div class="flex flex-wrap items-end justify-between gap-4 list-top">
                         <div>
                             <p class="kicker">// {{ currentSection.short.toLowerCase() }} · {{ strictSolo ? 'just you' : listWith.length ? 'with ' + joinNames(listWith.map(id => personOf(id).username)) : 'everything you track' }}</p>
                             <h1 class="mt-2 font-display font-bold text-ink text-4xl md:text-5xl tracking-tight">{{ adultView && (section === 'manga' || section === 'anime') ? 'Your 18+ ' + (section === 'anime' ? 'anime' : 'manga') : tvKindOn ? (PREFS.tvListKind === 'SHOW' ? 'Your TV shows' : 'Your movies') : 'Your list' }}</h1>
@@ -2801,23 +2856,30 @@
                                 <button v-for="k in [['MOVIE', 'Movies', 'fa-film'], ['SHOW', 'TV shows', 'fa-tv']]" :key="k[0]" @click="setTvKind(k[0])" class="seg-btn !px-4" :class="{ 'is-on': (PREFS.tvListKind === 'SHOW' ? 'SHOW' : 'MOVIE') === k[0] }" role="tab" :aria-selected="(PREFS.tvListKind === 'SHOW' ? 'SHOW' : 'MOVIE') === k[0]"><i class="fa-solid mr-1.5" :class="k[2]"></i>{{ k[1] }} <span class="font-mono text-[10px] opacity-70 ml-1">{{ tvKindCounts[k[0]] }}</span></button>
                             </div>
                         </div>
-                        <div class="flex flex-wrap items-center gap-2">
+                        <div class="flex flex-wrap items-center gap-2 list-tools">
                             <!-- v1.4.1 the 18+ titles of this section: a small switch (only with 18+ access / Track 18+, and only when you have some) -->
                             <button v-if="(section === 'manga' || section === 'anime') && adultListOk && (adultCount || adultView)" @click="adultView = !adultView" class="solo-toggle adult-toggle" :class="{ on: adultView }" role="switch" :aria-checked="adultView" :title="adultView ? 'Back to your ' + section : 'Your 18+ ' + section"><i class="fa-solid fa-fire"></i> 18+<span class="opacity-60">{{ adultCount }}</span></button>
                             <!-- v1.6 Strictly solo: hides everything you watch with friends -->
                             <!-- v1.7 Group seasons: the seasons (and movies) of one show sit together -->
-                            <button v-if="['ANIME', 'TV'].includes(currentSection.type)" @click="groupSeasons = !groupSeasons" class="solo-toggle" :class="{ on: groupSeasons }" role="switch" :aria-checked="groupSeasons" title="Show the seasons and movies of the same show together"><span class="st-track"><i></i></span>Group seasons</button>
-                            <button v-if="partyType({ type: currentSection.type })" @click="strictSolo = !strictSolo" class="solo-toggle" :class="{ on: strictSolo }" role="switch" :aria-checked="strictSolo" title="Only what you watch alone (hides every title with friends on it)"><span class="st-track"><i></i></span>Strictly solo</button>
-                            <button @click="toggleSelectMode" :class="selectMode ? 'btn-primary' : 'btn-ghost'"><i class="fa-solid fa-list-check"></i> {{ selectMode ? 'Done selecting' : 'Select' }}</button>
-                            <button @click="openRandom" class="btn-primary"><i class="fa-solid fa-dice"></i> Random {{ ({ manga: 'manga', games: 'game', movies: 'movie or show' })[section] || 'anime' }}</button>
+                            <button v-if="['ANIME', 'TV'].includes(currentSection.type)" @click="groupSeasons = !groupSeasons" class="solo-toggle lt-more" :class="{ on: groupSeasons }" role="switch" :aria-checked="groupSeasons" title="Show the seasons and movies of the same show together"><span class="st-track"><i></i></span>Group seasons</button>
+                            <button v-if="partyType({ type: currentSection.type })" @click="strictSolo = !strictSolo" class="solo-toggle lt-more" :class="{ on: strictSolo }" role="switch" :aria-checked="strictSolo" title="Only what you watch alone (hides every title with friends on it)"><span class="st-track"><i></i></span>Strictly solo</button>
+                            <button @click="toggleSelectMode" :class="selectMode ? 'btn-primary' : 'btn-ghost'" class="lt-more"><i class="fa-solid fa-list-check"></i> {{ selectMode ? 'Done selecting' : 'Select' }}</button>
+                            <button @click="openRandom" class="btn-primary lt-dice" title="Random pick from your list"><i class="fa-solid fa-dice"></i><span class="lt-word">Random {{ ({ manga: 'manga', games: 'game', movies: 'movie or show' })[section] || 'anime' }}</span></button>
                         </div>
                     </div>
 
                     <div class="mt-10 grid grid-cols-1 xl:grid-cols-[240px_1fr] gap-8 items-start list-layout">
-                        <aside class="xl:sticky xl:top-24 space-y-6 list-aside">
+                        <aside class="xl:sticky xl:top-24 space-y-6 list-aside" :class="{ 'is-more': listMore, 'has-more': listMoreOn }">
                             <div class="relative">
                                 <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-sub text-xs"></i>
                                 <input v-model="listSearchQuery" type="search" placeholder="Filter this list" class="field !rounded-full !pl-10 !py-2.5">
+                            </div>
+                            <button @click="listMore = !listMore" class="la-more" :class="{ on: listMore || listMoreOn }" :aria-expanded="listMore"><i class="fa-solid fa-sliders"></i>Filters<b v-if="listMoreOn">{{ listMoreOn }}</b></button>
+                            <!-- (phones: the switches from the top right, inside Filters) -->
+                            <div class="la-tools">
+                                <button v-if="['ANIME', 'TV'].includes(currentSection.type)" @click="groupSeasons = !groupSeasons" class="solo-toggle" :class="{ on: groupSeasons }" role="switch" :aria-checked="groupSeasons"><span class="st-track"><i></i></span>Group seasons</button>
+                                <button v-if="partyType({ type: currentSection.type })" @click="strictSolo = !strictSolo" class="solo-toggle" :class="{ on: strictSolo }" role="switch" :aria-checked="strictSolo"><span class="st-track"><i></i></span>Strictly solo</button>
+                                <button @click="toggleSelectMode(); listMore = false" class="solo-toggle la-select"><i class="fa-solid fa-list-check"></i>{{ selectMode ? 'Done selecting' : 'Select titles' }}</button>
                             </div>
                             <button @click="clearListFilters" :disabled="!listFiltersOn" class="clear-btn w-full justify-center la-clear"><i class="fa-solid fa-filter-circle-xmark"></i> Clear all filters</button>
                             <div class="la-sort">
@@ -3516,6 +3578,18 @@
                 </template>
                 <p v-if="!friendsList.length" class="text-sm text-mute text-center px-4 py-8">No friends yet — add someone by username above.</p>
             </div>
+        </div>
+    </transition>
+
+    <!-- v1.9.0 phones: the header's "More" menu -->
+    <transition name="pop">
+        <div v-if="moreOpen && currentUser" class="notif-panel more-menu" role="menu" @click.stop>
+            <button role="menuitem" @click="fromMore(() => { friendsOpen = true; })"><i class="fa-solid fa-user-group"></i>Friends</button>
+            <button role="menuitem" @click="fromMore(toggleInvites)"><i class="fa-solid fa-envelope"></i>Invites<b v-if="invCount">{{ invCount }}</b></button>
+            <button v-if="songsOn" role="menuitem" @click="fromMore(openMusic)"><i class="fa-solid fa-music"></i>Music</button>
+            <button role="menuitem" @click="fromMore(() => openTracker('feedback'))"><i class="fa-solid fa-lightbulb"></i>Feedback<b v-if="fbBadge">{{ fbBadge }}</b></button>
+            <button role="menuitem" @click="fromMore(() => openSettings())"><i class="fa-solid fa-gear"></i>Settings</button>
+            <button v-if="currentAppView !== 'home'" role="menuitem" @click="fromMore(goHome)"><i class="fa-solid fa-house"></i>Home</button>
         </div>
     </transition>
 

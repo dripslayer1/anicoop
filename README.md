@@ -1681,3 +1681,16 @@ of private address; everything works without it).
 - **Alerts**: two open devices don't both report the same new episode. A failed refresh keeps what's on screen.
 - **Gym**: a double tap on Finish saved the workout twice; switching kg / lb converts the workout you're doing.
 - **Sign-in page**: ~25 requests that could only fail are gone (they run after signing in).
+
+## v1.9.0 — a Home about you, a calmer phone header, Lists that start with your list
+
+No SQL, no Edge Function change.
+
+- **Home** (`homeBusy`): once you're watching, reading or playing something, the big logo makes room for *Continue* (every
+  section in one row, new episodes first, +1 on the card), the sections, *New episodes* (the next 7 days of what you're
+  watching, and what came out in the last day) and *Friends* (their latest list updates, at most 2 each; "hide my activity"
+  counts). 18+ titles and songs never show there. With nothing on your lists it's the welcome page, as before.
+- **Phones and small tablets**: friends, invites, feedback, music and settings are under a "More" button (`.hdr-more`,
+  `moreOpen`); search, alerts and chat stay and are bigger. Home's icons no longer run off the screen on tablets.
+- **Lists on phones**: sort, type, genre, friends and the switches are behind *Filters* (its number = how many are on).
+- **Fixed**: +1 and "how many episodes did you watch" use the words of the title's own kind (they used the open section's).

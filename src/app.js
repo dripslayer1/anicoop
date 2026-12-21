@@ -84,6 +84,8 @@ const fixStranded = (e) => {
 const PARTY_TYPES = ['ANIME', 'MANGA', 'TV', 'GAME'];   // v2.2 games too ("play together")
 // v2.2 the types whose count moves everyone along (episodes / chapters). Games don't: hours played are your own.
 const PARTY_SYNC = (a) => (a?.type || 'ANIME') !== 'GAME';
+// v1.9.0 the words of one title's own kind (Home shows every kind at once, so the section's UNIT can be another kind's)
+const unitOf = (a) => { const s = LABEL_SETS[a?.type] || LABEL_SETS.ANIME; return { ep: s.ep, short: s.short1, unit: s.unit }; };
 const statusPick = () => STATUS_ORDER.filter(s => !(UNIT.type === 'SONG' && (s === 'PAUSED' || s === 'PLANNING' || s === 'WATCHING')) && !(s === 'REPEATING' && !REPEAT_TYPES.includes(UNIT.type)));
 const applyLabels = (type) => {
     const set = LABEL_SETS[type] || LABEL_SETS.ANIME;
@@ -2976,6 +2978,7 @@ createApp({
             loadedUserId = null;
             teardownRealtime();
             currentProfile.value = null;
+            soloReady.value = false; homeActs.value = []; homeActsAt = 0;
             soloList.value = []; favCharacters.value = []; parties.value = []; savedState.clear(); leftNow.clear(); listWith.value = []; strictSolo.value = false; partyDraft.open = false;
             friendsList.value = []; pendingRequests.value = []; sentRequests.value = []; friendEntries.value = [];
             notifications.value = []; daysActive.value = 0; feed.value = []; favStaff.value = []; entity.value = null; chats.value = []; chatWith.value = null; chatMessages.value = []; adultAllowed.value = false; isOwner.value = false; songsCfg.ready = false; extraProfiles.value = []; settingsLoaded = false; baseSettings = {}; baseNotif = {}; clearTimeout(settingsRetry); settingsOpen.value = false;
@@ -3072,10 +3075,12 @@ createApp({
         };
 
         // ---------- solo list + favourites (cloud) ----------
+        const soloReady = ref(false);   // v1.9.0 your lists have arrived (Home waits for them)
         const fetchSolo = async () => {
             const { data, error } = await selectAll(() => sb.from('list_entries').select('*').eq('user_id', uid()).order('updated_at', { ascending: false }).order('media_id'));
             if (error) { console.error(error); showToast('Could not load your list: ' + error.message, 'error'); return; }
             soloList.value = (data || []).filter(r => r.media_data?.id).map(listRow);
+            soloReady.value = true;
             savedState.clear(); soloList.value.forEach(noteSaved);   // v1.6 (watch together: what a count moved from)
         };
         const fetchFavs = async () => {
@@ -4089,6 +4094,11 @@ createApp({
 
         // ---------- notifications ----------
         const notifOpen = ref(false);
+        // v1.9.0 phones: settings, feedback, invites, friends and music are in one "More" menu (search, alerts and chat stay)
+        const moreOpen = ref(false);
+        const toggleMore = () => { const on = !moreOpen.value; notifOpen.value = false; invOpen.value = false; friendsOpen.value = false; hs.open = false; sectionMenu.value = false; nextTick(() => { moreOpen.value = on; }); };
+        const moreBadge = computed(() => invCount.value + (fb.unseen || 0));
+        const fromMore = (fn) => { moreOpen.value = false; fn(); };
         // v3.2 invites (friend requests, watch buddy requests, watch / play together) have their own icon + panel, so
         // they don't get lost between episode alerts and likes; the bell shows everything else
         const INVITE_KINDS = ['follow', 'buddy_request', 'party_invite'];
@@ -6296,6 +6306,9 @@ createApp({
             return STATUS_ORDER.filter(s => c[s]).map(s => ({ s, n: c[s] }));
         };
         const listFiltersOn = computed(() => listFilterStatus.value !== 'ALL' || !!listSearchQuery.value.trim() || !!listFilterGenre.value || !!listFormat.value || !!listWith.value.length || strictSolo.value);
+        // v1.9.0 phones: sort, type, genre, friends and the switches are behind one Filters button; its number = how many are on
+        const listMore = ref(false);
+        const listMoreOn = computed(() => (listFilterGenre.value ? 1 : 0) + (listFormat.value ? 1 : 0) + (listWith.value.length ? 1 : 0) + (strictSolo.value ? 1 : 0));
         const clearListFilters = () => { listFilterStatus.value = 'ALL'; listSearchQuery.value = ''; listFilterGenre.value = ''; listFormat.value = ''; listWith.value = []; strictSolo.value = false; };
         watch(section, () => { listFormat.value = ''; listWith.value = []; });
 
@@ -6608,6 +6621,51 @@ createApp({
             return Math.max(0, aired - (item.progress || 0));
         };
         const bumpEpisode = (item) => quickSolo(item.anime, 'EP');
+
+        // ---------- v1.9.0 Home: what you're in the middle of, new episodes, what your friends are up to ----------
+        // (every section at once; 18+ titles never show here, they keep their own row on the 18+ pages)
+        const homeNow = ref(Date.now());
+        setInterval(() => { if (currentAppView.value === 'home' && !document.hidden) homeNow.value = Date.now(); }, 60e3);
+        const homeMine = computed(() => soloList.value.filter(i => ['WATCHING', 'REPEATING'].includes(i.status) && typeOf(i) !== 'SONG' && !isAdultMedia(i.anime)));
+        const homeCont = computed(() => homeMine.value.map(i => {
+            const again = i.status === 'REPEATING', x = { ...i, withNames: withNames(i.anime.id), ...(again ? { progress: repeatNow(i), repeatNo: (i.repeats || []).length || 1 } : {}) };
+            return { ...x, unit: unitOf(i.anime).short, sec: SECTIONS[SECTION_OF_TYPE[typeOf(i)]] || SECTIONS.anime, fresh: newEps(x) };
+        }).sort((a, b) => (b.fresh > 0) - (a.fresh > 0) || new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0)).slice(0, 12));
+        // the next episode of what you're watching: this week's, and the ones that came out in the last day
+        const homeAiring = computed(() => homeMine.value.filter(i => typeOf(i) === 'ANIME' && i.anime.nextAiringEpisode?.airingAt).map(i => {
+            const n = i.anime.nextAiringEpisode, at = n.airingAt * 1000, d = new Date(at), left = at - homeNow.value;
+            const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(homeNow.value).setHours(0, 0, 0, 0)) / 864e5);
+            const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+            return { key: i.anime.id, anime: i.anime, ep: n.episode, at, left, out: left <= 0,
+                when: left <= 0 ? 'Out now' : (days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : d.toLocaleDateString(undefined, { weekday: 'long' })) + ' ' + time };
+        }).filter(x => x.left > -864e5 && x.left < 7 * 864e5).sort((a, b) => a.at - b.at).slice(0, 6));
+        const homeActs = ref([]);
+        let homeActsAt = 0;
+        const loadHomeActs = async () => {
+            const ids = friendsList.value.map(f => f.id);
+            if (!uid() || !ids.length) { homeActs.value = []; return; }
+            if (Date.now() - homeActsAt < 60e3) return;
+            homeActsAt = Date.now();
+            const { data, error } = await sb.from('activities').select('*').eq('kind', 'list').in('user_id', ids).order('created_at', { ascending: false }).limit(60);
+            if (error) { homeActsAt = 0; return; }
+            homeActs.value = (data || []).map(fixAdultRow);
+        };
+        // (at most 2 per friend, so one busy evening doesn't fill it; "hide my activity" counts here too)
+        const homeFriends = computed(() => {
+            const n = {};
+            return homeActs.value.filter(a => a.media_title && !(a.extra?.adult || adultIds[a.media_id] === true) && activityOk(a) && (songsOn.value || a.media_type !== 'SONG') && !personOf(a.user_id).decor?.hideActivity
+                && (n[a.user_id] = (n[a.user_id] || 0) + 1) <= 2).slice(0, 6);
+        });
+        watch(() => currentAppView.value === 'home' && friendsList.value.map(f => f.id).join(), (v) => { if (v) { homeNow.value = Date.now(); loadHomeActs(); } }, { immediate: true });
+        // Home with your things on it, or (nothing going on yet) the welcome page. Remembered, so the right one shows while
+        // your lists load.
+        const homeKey = () => 'anicoop_home_on:' + uid();
+        const homeBusy = computed(() => {
+            if (soloReady.value) return !!(homeCont.value.length || homeAiring.value.length || homeFriends.value.length);
+            try { return !!uid() && localStorage.getItem(homeKey()) === '1'; } catch { return false; }
+        });
+        watch(() => soloReady.value && uid() && (homeBusy.value ? '1' : '0'), (v) => { if (v) try { localStorage.setItem(homeKey(), v); } catch {} });
+        const homeHello = computed(() => { const h = new Date(homeNow.value).getHours(); return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; });
 
         // Home poster stack: one trending pick from each of Anime, Movies & TV, Games and Manga, different every visit.
         // The pools are cached, so the posters are chosen before the intro plays and never swap mid-animation.
@@ -7079,6 +7137,7 @@ createApp({
         // popular first); a result opens its page, Enter shows every result in Browse
         const hs = reactive({ open: false, q: '', results: [], loading: false });
         let hsReq = 0;
+        watch(() => [currentAppView.value, activeTab.value, selectedAnime.value?.id, viewUserId.value, notifOpen.value, invOpen.value, friendsOpen.value, sectionMenu.value, hs.open], () => { moreOpen.value = false; });
         const toggleHeaderSearch = async () => {
             sectionMenu.value = false; notifOpen.value = false; friendsOpen.value = false; invOpen.value = false;
             hs.open = !hs.open;
@@ -7256,7 +7315,7 @@ createApp({
                 entry.progress = (entry.progress || 0) + 1;
                 if (idx === -1 || entry.status === 'PLANNING') entry.status = 'COMPLETED';
             } else if (action === 'EP') {
-                if (eps && (entry.progress || 0) >= eps) return { error: `Already at the last ${UNIT.ep.toLowerCase()} of ${titleOf(anime)}` };
+                if (eps && (entry.progress || 0) >= eps) return { error: `Already at the last ${unitOf(anime).ep.toLowerCase()} of ${titleOf(anime)}` };
                 entry.progress = (entry.progress || 0) + 1;
                 entry.status = eps && entry.progress >= eps ? 'COMPLETED' : 'WATCHING';
             } else if (action === 'REPEATING') {
@@ -7343,7 +7402,7 @@ createApp({
             const before = soloEntry(anime.id);
             const { finishedRepeat, finishedFirst, passedAt } = entry; delete entry.finishedRepeat; delete entry.finishedFirst; delete entry.passedAt;
             setSoloLocal(entry);                                 // instant feedback
-            const title = titleOf(anime);
+            const title = titleOf(anime), UNIT = unitOf(anime);
             const eps = anime.episodes || entry.anime?.episodes;
             showToast(finishedRepeat ? `Finished rewatch #${finishedRepeat} of ${title}!`
                 : finishedFirst ? `Finished ${title}! Marked as Completed`
@@ -7636,7 +7695,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
                 if (entry.status === 'COMPLETED') break;
             }
             closeAsk();
-            const title = titleOf(anime), eps = totalOf(entry.anime);
+            const title = titleOf(anime), eps = totalOf(entry.anime), UNIT = unitOf(anime);
             const now = entry.status === 'REPEATING' ? repeatNow(entry) : entry.progress;
             showToast(finishedRepeat ? `Finished rewatch #${finishedRepeat} of ${title}!`
                 : entry.status === 'COMPLETED' ? `Finished ${title}! Marked as Completed`
@@ -7681,7 +7740,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
             { icon: 'fa-circle-play', title: 'Watch, then count', body: 'Watch opens your next episode in a pop-up window. When you’re back, anicoop asks how many episodes you watched: pick the number and Save. Your list, AniList and MyAnimeList all update.', sel: ['.wl-go', '.banner-play-inline', '.play-cta'], skipIfMissing: true, demo: 'ask' },
             { icon: 'fa-list-ul', title: 'All your lists', body: 'Filter by status, genre or type (TV, movie, special…), change the order, pick friends to see what you watch with them, or turn on Strictly solo. “Select” edits many titles at once.', go: () => openTracker('solo'), sel: ['.list-aside'] },
             { icon: 'fa-bolt', title: 'The Feed', body: 'What your friends watch and rate. Post your own thoughts, polls and tier lists; the filters on top pick the section.', go: () => openTracker('feed'), sel: ['.feed-types'] },
-            { icon: 'fa-user-group', title: 'Friends, chat & alerts', body: 'Add friends and answer requests, chat with them, and the bell tells you about new episodes and what happens with your posts.', go: () => openTracker('browse'), sel: ['button[title="Friends"]', '.mnav'] },
+            { icon: 'fa-user-group', title: 'Friends, chat & alerts', body: 'Add friends and answer requests, chat with them, and the bell tells you about new episodes and what happens with your posts.', go: () => openTracker('browse'), sel: ['button[title="Friends"]', 'button[title="More"]', '.mnav'] },
             { icon: 'fa-circle-user', title: 'Your profile', body: 'Your stats, favourites and rankings (tap a score to change it). Dress it up in Settings → Profile: frames, themes, effects and name styles.', go: () => openTracker('profile'), sel: [] },
             { icon: 'fa-book-open', title: 'Reading manga & manhwa', body: 'Switch to Manga & Manhwa and open any title. The Read button opens its chapters, and the reader starts in Webtoon mode (scroll down).', manga: true, go: tourManga, sel: ['.play-cta'], skipIfMissing: true },
             // v1.0.3 manga sources, hands-on: copy the link, paste it into the box and load it (or "Do it for me"), then install
@@ -7689,7 +7748,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
             { icon: 'fa-paste', title: 'Paste it & load it', body: 'Tap the box, paste the link (Ctrl+V, or press and hold → Paste on a phone) and tap the arrow. You can use the page behind this card now.', manga: true, paste: true, interactive: true, go: async () => { openExtensions('manga'); await nextTick(); document.querySelectorAll('details.ext-add').forEach(d => { if (d.querySelector('input[placeholder^="Repository link"]')) d.open = true; }); }, sel: ['.tour-repo-form'] },
             { icon: 'fa-download', title: 'Install your sources', body: 'Tap “Find readable sources” to mark the ones that work here, then Install the ones you like (search by name or pick a language). They show up when you tap Read on any manga.', manga: true, interactive: true, go: async () => { openExtensions('manga'); await nextTick(); document.querySelectorAll('details.ext-add').forEach(d => { if (d.querySelector('input[placeholder^="Repository link"]')) d.open = true; }); }, sel: ['.tour-repo-list', '.tour-repo-form'] },
             { icon: 'fa-book-bookmark', title: 'Read & keep your place', body: 'Pick a chapter and read. Your chapter count saves by itself when you reach the end, and “Continue reading” on Browse takes you back to where you stopped.', manga: true, hero: false },
-            { icon: 'fa-gear', title: 'Make it yours', body: 'Settings has the theme, how scores look, your watch-link service, and Import & sync to keep AniList and MyAnimeList up to date. The tour is there too.', go: () => openTracker('browse'), sel: ['.hdr-extra[title="Settings"]', '.section-switch'] },
+            { icon: 'fa-gear', title: 'Make it yours', body: 'Settings has the theme, how scores look, your watch-link service, and Import & sync to keep AniList and MyAnimeList up to date. The tour is there too.', go: () => openTracker('browse'), sel: ['.hdr-extra[title="Settings"]', 'button[title="More"]', '.section-switch'] },
             { icon: 'fa-champagne-glasses', title: 'You’re all set!', body: 'Have fun, and tell us what you think with the 💡 Feedback button.', hero: true, last: true },
         ];
         const tourStep = computed(() => TOUR_STEPS[tour.i] || null);
@@ -7831,8 +7890,13 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
         // ---------- v1.5 "What's new": after an update, a small window lists what changed (once per version, on this
         // device). Someone new gets the tour instead. Settings → Account opens it again.
         // Each release: bump APP_VERSION (the footer shows it) and put its list in WHATS_NEW.
-        const APP_VERSION = '1.8.5';
+        const APP_VERSION = '1.9.0';
         const WHATS_NEW = {
+            '1.9.0': [
+                { icon: 'fa-house', t: 'A Home that’s about you', d: 'What you’re watching, reading and playing with its +1 button, the next episodes this week and what your friends are up to, all on the first screen.' },
+                { icon: 'fa-ellipsis', t: 'A calmer top bar on phones', d: 'Search, alerts and chat stay and are easier to tap. Friends, invites, feedback and settings are under the ⋯ button.' },
+                { icon: 'fa-sliders', t: 'Your list first', d: 'On phones, sorting and filters in Lists are behind one Filters button, so your titles show right away.' },
+            ],
             '1.8.5': [
                 { icon: 'fa-gauge-high', t: 'Opens faster', d: 'The app starts with less to download and less work for your phone, and updates no longer throw away the covers it already saved.' },
                 { icon: 'fa-comment-dots', t: 'Chats open on the newest message', d: 'Long chats show the latest messages; scroll up for older ones.' },
@@ -12660,7 +12724,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
             if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
             if (!bootNav) try { history.replaceState(navState(), ''); } catch {}
             window.addEventListener('popstate', onPopState);
-            document.addEventListener('click', () => { hs.open = false; quickMenuFor.value = null; sectionMenu.value = false; adminMenu.value = false; notifOpen.value = false; friendsOpen.value = false; invOpen.value = false; });
+            document.addEventListener('click', () => { hs.open = false; moreOpen.value = false; quickMenuFor.value = null; sectionMenu.value = false; adminMenu.value = false; notifOpen.value = false; friendsOpen.value = false; invOpen.value = false; });
             document.addEventListener('keydown', (e) => {
                 if (introMode.value !== 'done') { skipIntro(); return; }
                 if (e.key !== 'Escape') return;
@@ -12678,6 +12742,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
                 else if (sheetAnime.value) closeSheet();
                 else if (randomOpen.value) randomOpen.value = false;
                 else if (editForm.value.anime) closeEditor();
+                else if (moreOpen.value) moreOpen.value = false;
                 else if (notifOpen.value) notifOpen.value = false;
                 else if (invOpen.value) invOpen.value = false;
                 else if (friendsOpen.value) friendsOpen.value = false;
@@ -12725,6 +12790,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
             installPrompt, installApp, dismissInstall,
             trailerOf, trailerUrl, trailerExternal, playTrailer, closeTrailer,
 
+            homeBusy, homeCont, homeAiring, homeFriends, homeHello, soloReady, moreOpen, toggleMore, moreBadge, fromMore, listMore, listMoreOn,
             notifications, notifOpen, unreadCount, bellNotifs, invOpen, invPulse, invCount, toggleInvites, openInviteTitle, openInviter, notifText, openNotification, markAllRead, clearNotifications, systemNotifOn, enableSystemNotifs,
             comments, commentsLoading, commentFilter, commentDraft, commentEp, commentPosting, commentEpisodes, countFor, shownComments, isSpoiler, revealed, setCommentFilter, postComment, deleteComment, epLabel,
             viewUserId, viewedUser, viewedStats, viewedIsFriend, openUser,
