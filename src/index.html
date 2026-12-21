@@ -173,6 +173,7 @@
                                 </div>
                             </div>
                         </section>
+                        <button v-if="recapSoon" class="hm-recap intro-el i-rise" style="--d:3" @click.stop="openRecap"><i class="fa-solid fa-gift"></i><span><b>Your {{ recapYear }}</b><small>See your year and share it</small></span><i class="fa-solid fa-arrow-right"></i></button>
                         <h2 class="hm-h mt-7 intro-el i-rise" style="--d:3">Sections</h2>
                         <div class="hm-worlds intro-el i-rise" style="--d:3">
                             <button v-for="s in sectionList" :key="s.id" @click.stop="openSection(s.id)" @mouseenter="warmSection(s.id)" @touchstart.passive="warmSection(s.id)" class="hm-world" :style="{ '--c': s.color }">
@@ -3106,6 +3107,7 @@
                             <div class="flex flex-wrap gap-2 pb-1">
                                 <button @click="openSettings('profile')" class="btn-primary !py-2.5 !px-4 !text-xs"><i class="fa-solid fa-pen"></i> Edit profile</button>
                                 <button @click="openSettings()" class="btn-ghost !py-2.5 !px-4 !text-xs"><i class="fa-solid fa-gear"></i> Settings</button>
+                                <button @click="openRecap" class="btn-ghost !py-2.5 !px-4 !text-xs"><i class="fa-solid fa-gift"></i> Your {{ recapYear }}</button>
                                 <button @click="toggleMyActivity" :class="activityOpen ? 'btn-primary' : 'btn-ghost'" class="!py-2.5 !px-4 !text-xs"><i class="fa-solid fa-bolt"></i> Activity<i v-if="decorOf(currentProfile).hideActivity" class="fa-solid fa-eye-slash text-[10px] opacity-70" title="Hidden from others"></i></button>
                                 <button @click="signOut" class="btn-danger !py-2.5 !px-4 !text-xs">Sign out</button>
                             </div>
@@ -3577,6 +3579,63 @@
                     </div>
                 </template>
                 <p v-if="!friendsList.length" class="text-sm text-mute text-center px-4 py-8">No friends yet — add someone by username above.</p>
+            </div>
+        </div>
+    </transition>
+
+    <!-- v1.9.1 "Your year" -->
+    <transition name="fade">
+        <div v-if="recap.open && currentUser" class="rc" role="dialog" aria-modal="true" :aria-label="'Your ' + recapYear" @click="recapTap">
+            <div class="rc-card" :class="'rc-' + recapNow">
+                <div class="rc-bars"><i v-for="(s, n) in (recap.data?.slides || ['hi'])" :key="s" :class="{ on: n <= recap.i }"></i></div>
+                <button class="rc-x" @click="recap.open = false" title="Close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+                <div v-if="recap.loading" class="rc-mid"><i class="fa-solid fa-circle-notch fa-spin text-3xl"></i><p class="rc-p">Going through your year…</p></div>
+                <div v-else-if="recap.error" class="rc-mid"><p class="rc-p">{{ recap.error }}</p><button class="rc-btn" @click="openRecap">Try again</button></div>
+                <div v-else-if="recap.data && recap.data.empty" class="rc-mid"><p class="rc-h">{{ recap.data.year }} is still empty</p><p class="rc-p">Count an episode, a chapter or a workout on anicoop and it shows up here.</p></div>
+                <div v-else-if="recap.data" :key="recapNow" class="rc-mid rc-in">
+                    <template v-if="recapNow === 'hi'">
+                        <div v-if="recap.data.wall.length" class="rc-wall" aria-hidden="true"><img v-for="(c, n) in recap.data.wall" :key="n" :src="c.cover" alt=""></div>
+                        <p class="rc-year">{{ recap.data.year }}</p><p class="rc-h">{{ currentProfile?.username }}, this was your year</p><p class="rc-p">Tap to go on</p>
+                    </template>
+                    <template v-else-if="recapNow === 'count'">
+                        <p class="rc-p">You got through</p>
+                        <p v-for="s in recapStats({ ...recap.data, workouts: 0, songs: 0, days: 0 })" :key="s.l" class="rc-big">{{ s.v }} <span>{{ s.l }}</span></p>
+                    </template>
+                    <template v-else-if="recapNow === 'genre'">
+                        <p class="rc-p">Your genre was</p><p class="rc-year rc-word">{{ recap.data.genres[0].k }}</p>
+                        <p v-if="recap.data.genres.length > 1" class="rc-p">then {{ recap.data.genres.slice(1).map(g => g.k).join(', ') }}</p>
+                    </template>
+                    <template v-else-if="recapNow === 'best'">
+                        <p class="rc-h">Your highest scores</p>
+                        <div class="rc-best"><div v-for="(b, n) in recap.data.best" :key="b.id"><b>{{ n + 1 }}</b><img :src="b.cover" alt=""><span>{{ b.title }}</span><em><i class="fa-solid fa-star"></i> {{ b.score }}</em></div></div>
+                    </template>
+                    <template v-else-if="recapNow === 'months'">
+                        <p class="rc-p">Your biggest month was</p><p class="rc-year rc-word">{{ recap.data.peak }}</p>
+                        <div class="rc-months"><span v-for="(m, n) in recap.data.months" :key="n" :class="{ on: m.on }"><i :style="{ height: Math.max(3, m.h) + '%' }"></i>{{ m.l }}</span></div>
+                        <p v-if="recap.data.days" class="rc-p">You were here on {{ recap.data.days }} {{ recap.data.days === 1 ? 'day' : 'days' }}<template v-if="recap.data.streak > 1">, {{ recap.data.streak }} of them in a row</template></p>
+                    </template>
+                    <template v-else-if="recapNow === 'people'">
+                        <p class="rc-p">Your partner in crime</p><user-avatar :user="recap.data.buddies[0].user" :size="132" class="my-5"></user-avatar><p class="rc-year rc-word">{{ recap.data.buddies[0].user.username }}</p>
+                        <p class="rc-p">{{ recap.data.buddies[0].c }} {{ recap.data.buddies[0].c === 1 ? 'title' : 'titles' }} together<template v-if="recap.data.buddies.length > 1">. Also with {{ recap.data.buddies.slice(1).map(b => b.user.username).join(' and ') }}</template></p>
+                    </template>
+                    <template v-else-if="recapNow === 'songs'">
+                        <p class="rc-p">You liked</p><p class="rc-big">{{ recap.data.songs.toLocaleString() }} <span>{{ recap.data.songs === 1 ? 'song' : 'songs' }}</span></p>
+                        <p v-if="recap.data.artists.length" class="rc-p">Most of all from {{ recap.data.artists.map(a => a.k).join(', ') }}</p>
+                    </template>
+                    <template v-else-if="recapNow === 'gym'">
+                        <p class="rc-p">In the gym</p><p class="rc-big">{{ recap.data.workouts }} <span>{{ recap.data.workouts === 1 ? 'workout' : 'workouts' }}</span></p>
+                        <p v-if="recap.data.lift" class="rc-big">{{ recap.data.lift.toLocaleString() }} <span>kg lifted</span></p>
+                    </template>
+                    <template v-else>
+                        <p class="rc-year">{{ recap.data.year }}</p>
+                        <div class="rc-sum"><span v-for="s in recapStats(recap.data)" :key="s.l"><b>{{ s.v }}</b>{{ s.l }}</span></div>
+                        <div class="flex flex-wrap justify-center gap-2 mt-7">
+                            <button v-if="canShareRecap" class="rc-btn" :disabled="recap.sharing" @click="recapShare('share')"><i class="fa-solid" :class="recap.sharing ? 'fa-circle-notch fa-spin' : 'fa-share-nodes'"></i> Share</button>
+                            <button class="rc-btn" :class="{ 'is-2': canShareRecap }" :disabled="recap.sharing" @click="recapShare('save')"><i class="fa-solid" :class="recap.sharing && !canShareRecap ? 'fa-circle-notch fa-spin' : 'fa-download'"></i> Save picture</button>
+                        </div>
+                        <button class="rc-again" @click="recap.i = 0">Watch again</button>
+                    </template>
+                </div>
             </div>
         </div>
     </transition>

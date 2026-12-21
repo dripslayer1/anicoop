@@ -2978,6 +2978,7 @@ createApp({
             loadedUserId = null;
             teardownRealtime();
             currentProfile.value = null;
+            Object.assign(recap, { open: false, data: null, at: 0 });
             soloReady.value = false; homeActs.value = []; homeActsAt = 0;
             soloList.value = []; favCharacters.value = []; parties.value = []; savedState.clear(); leftNow.clear(); listWith.value = []; strictSolo.value = false; partyDraft.open = false;
             friendsList.value = []; pendingRequests.value = []; sentRequests.value = []; friendEntries.value = [];
@@ -6667,6 +6668,137 @@ createApp({
         watch(() => soloReady.value && uid() && (homeBusy.value ? '1' : '0'), (v) => { if (v) try { localStorage.setItem(homeKey(), v); } catch {} });
         const homeHello = computed(() => { const h = new Date(homeNow.value).getHours(); return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; });
 
+        // ---------- v1.9.1 "Your year": the year as a story you tap through, with a picture to share at the end ----------
+        // Counted from what you logged on anicoop in that year (activities), so lists brought over from other sites
+        // (extra.batch) don't count as watched this year. 18+ titles are never in it. January still shows last year's.
+        const recapYear = computed(() => { const d = new Date(homeNow.value); return d.getMonth() === 0 ? d.getFullYear() - 1 : d.getFullYear(); });
+        const recapSoon = computed(() => [0, 11].includes(new Date(homeNow.value).getMonth()));   // (December + January: it's on Home)
+        const recap = reactive({ open: false, loading: false, error: '', data: null, at: 0, i: 0, sharing: false });
+        const buildRecap = (year, acts, days, gym) => {
+            const byId = new Map(soloList.value.map(e => [e.anime.id, e]));
+            const ok = (a) => a.media_id && !a.extra?.batch && !a.extra?.adult && adultIds[a.media_id] !== true && !['ADULT', 'ADULT_ANIME'].includes(a.media_type) && !isAdultMedia(byId.get(a.media_id)?.anime);
+            const rows = acts.filter(a => ok(a) && (songsOn.value || a.media_type !== 'SONG')).sort((a, b) => a.created_at.localeCompare(b.created_at));
+            const n = { ANIME: 0, TV: 0, MANGA: 0, GAME: 0 }, done = new Map(), last = new Map(), touched = new Map(), months = Array(12).fill(0);
+            const liked = new Map();
+            rows.forEach(a => {
+                const t = a.media_type || 'ANIME', id = a.media_id;
+                if (t === 'SONG') { if (['COMPLETED', 'WATCHING'].includes(a.status)) liked.set(id, a); return; }
+                if (a.status !== 'PLANNING') touched.set(id, a);
+                let c = 0;
+                if (['WATCHING', 'REPEATING'].includes(a.status) && a.progress_to != null && a.progress_from != null) { c = Math.max(0, a.progress_to - a.progress_from + 1); last.set(id, a.progress_to); }
+                if (a.status === 'COMPLETED') {
+                    // the rest of a show you were counting; one marked Completed in one go only counts as finished
+                    const eps = byId.get(id)?.anime.episodes;
+                    if (last.has(id) && eps > last.get(id) && t !== 'GAME') c = eps - last.get(id);
+                    last.delete(id); done.set(id, a);
+                }
+                if (n[t] != null) n[t] += c;
+                months[new Date(a.created_at).getMonth()] += c || (a.status === 'COMPLETED' ? 1 : 0);
+            });
+            const card = (id, a) => { const e = byId.get(id); return { id, title: e ? titleOf(e.anime) : a.media_title || '', cover: e?.anime.coverImage?.large || a.media_cover || '', score: Number(e?.score) || 0, type: a.media_type || 'ANIME' }; };
+            const genres = {};
+            touched.forEach((a, id) => (byId.get(id)?.anime.genres || []).forEach(g => { genres[g] = (genres[g] || 0) + 1; }));
+            const people = {};
+            touched.forEach((a, id) => (tagsOf(id) || []).filter(t => t.state === 'joined' && t.id !== uid()).forEach(t => { people[t.id] = (people[t.id] || 0) + 1; }));
+            const artists = {};
+            liked.forEach((a, id) => { const x = byId.get(id)?.anime.artists?.[0]; if (x) artists[x] = (artists[x] || 0) + 1; });
+            const top = (o, k) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, k).map(([k2, c]) => ({ k: k2, c }));
+            let run = 0, best = 0, prev = null;
+            [...new Set(days)].sort().forEach(d => { const t = Date.parse(d + 'T12:00:00Z'); run = prev != null && t - prev === 864e5 ? run + 1 : 1; best = Math.max(best, run); prev = t; });
+            const lift = gym.reduce((s, w) => s + (w.exercises || []).reduce((x, e) => x + (e.sets || []).reduce((y, r) => y + (Number(r.w) || 0) * (Number(r.r) || 0), 0), 0), 0);
+            const doneCards = [...done].map(([id, a]) => card(id, a)).reverse();
+            const peak = months.indexOf(Math.max(...months));
+            const monthName = (m, len) => new Date(year, m, 1).toLocaleDateString(undefined, { month: len });
+            const d = {
+                year, eps: n.ANIME + n.TV, chapters: n.MANGA, hours: n.GAME, done: doneCards, titles: touched.size,
+                covers: [...doneCards, ...[...touched].filter(([id]) => !done.has(id)).map(([id, a]) => card(id, a))].filter(x => x.cover).slice(0, 12),
+                best: [...touched].map(([id, a]) => card(id, a)).filter(x => x.score > 0 && x.cover).sort((a, b) => b.score - a.score).slice(0, 5),
+                genres: top(genres, 4), months: months.map((c, m) => ({ c, h: Math.round(c / Math.max(1, ...months) * 100), l: monthName(m, 'narrow'), on: m === peak && c > 0 })), peak: monthName(peak, 'long'),
+                days: new Set(days).size, streak: best, buddies: top(people, 3).map(x => ({ ...x, user: personOf(x.k) })),
+                songs: liked.size, artists: top(artists, 3), workouts: gym.length, lift: Math.round(lift),
+            };
+            d.wall = d.covers.length < 3 ? [] : Array.from({ length: 12 }, (_, k) => d.covers[k % d.covers.length]);   // (few covers: they repeat, so the first page is full)
+            d.slides = ['hi', (d.eps || d.chapters || d.hours || d.done.length) && 'count', d.genres.length && 'genre', d.best.length && 'best', months.some(Boolean) && 'months', d.buddies.length && 'people', d.songs && 'songs', d.workouts && 'gym', 'end'].filter(Boolean);
+            d.empty = d.slides.length < 3;
+            return d;
+        };
+        const recapNow = computed(() => recap.data?.slides[recap.i] || 'hi');
+        const openRecap = async () => {
+            const y = recapYear.value, me = uid(); if (!me || recap.loading) return;
+            Object.assign(recap, { open: true, i: 0, error: '' });
+            if (recap.data?.year === y && Date.now() - recap.at < 5 * 60e3) return;
+            recap.data = null; recap.loading = true;
+            const from = new Date(y, 0, 1).toISOString(), to = new Date(y + 1, 0, 1).toISOString();
+            try {
+                const [acts, days, gym] = await Promise.all([
+                    selectAll(() => sb.from('activities').select('id, media_id, media_type, media_title, media_cover, status, progress_from, progress_to, created_at, extra').eq('user_id', me).eq('kind', 'list').gte('created_at', from).lt('created_at', to).order('id')),
+                    sb.from('user_activity').select('day').eq('user_id', me).gte('day', y + '-01-01').lte('day', y + '-12-31').limit(400),
+                    selectAll(() => sb.from('gym_workouts').select('id, started_at, exercises').eq('user_id', me).gte('started_at', from).lt('started_at', to).order('id')),
+                ]);
+                if (acts.error) throw acts.error;
+                if (uid() !== me) return;
+                recap.data = buildRecap(y, acts.data || [], (days.data || []).map(x => x.day), gym.data || []);   // (no gym tables: just no gym page)
+                recap.at = Date.now();
+            } catch (err) { console.warn('recap', err.message || err); recap.error = 'Could not load your year. Check your connection and try again.'; }
+            finally { recap.loading = false; }
+        };
+        const recapGo = (step) => { const max = (recap.data?.slides.length || 1) - 1; if (step > 0 && recap.i >= max) return; recap.i = clamp(recap.i + step, 0, max); };
+        const recapTap = (e) => { if (e.target.closest('button, a')) return; recapGo(e.clientX < window.innerWidth * 0.3 ? -1 : 1); };   // (left edge = back)
+        document.addEventListener('keydown', (e) => {
+            if (!recap.open || e.target.closest?.('input, textarea')) return;
+            if (e.key === 'ArrowRight') recapGo(1); else if (e.key === 'ArrowLeft') recapGo(-1);
+        });
+        // the picture (1080 × 1920, a phone story): drawn here, nothing is uploaded
+        const recapImage = async (d) => {
+            const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H;
+            const x = c.getContext('2d'), F = 'Geist, system-ui, sans-serif', B = 'Unbounded, Geist, system-ui, sans-serif';
+            try { await Promise.race([Promise.all([document.fonts.load('700 80px Unbounded'), document.fonts.load('700 40px Geist')]), sleep(2500)]); } catch {}
+            const bg = x.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#2b1a55'); bg.addColorStop(.5, '#0b0b12'); bg.addColorStop(1, '#24300a');
+            x.fillStyle = bg; x.fillRect(0, 0, W, H);
+            // (its own address: the copy the app already saved can't be drawn into a picture)
+            const load = (src) => new Promise(res => { const im = new Image(); const t = setTimeout(() => res(null), 6000); im.crossOrigin = 'anonymous'; im.onload = () => { clearTimeout(t); res(im); }; im.onerror = () => { clearTimeout(t); res(null); }; im.src = src + (src.includes('?') ? '&' : '?') + 'recap=1'; });
+            const pics = (await Promise.all((d.best.length >= 3 ? d.best : d.covers).slice(0, 3).map(p => load(p.cover)))).filter(Boolean);
+            const fit = (text, max) => { let t = String(text); while (t.length > 1 && x.measureText(t).width > max) t = t.slice(0, -2).trimEnd() + '…'; return t; };
+            x.fillStyle = '#D4FF3A'; x.font = '700 40px ' + F; x.fillText('anicoop', 80, 130);
+            x.fillStyle = '#fff'; x.font = '800 150px ' + B; x.fillText(String(d.year), 72, 300);
+            x.font = '600 48px ' + F; x.fillStyle = 'rgba(255,255,255,.8)'; x.fillText(fit(currentProfile.value?.username || '', W - 160), 80, 380);
+            let y = 460;
+            if (pics.length) {
+                const gap = 30, w = (W - 160 - gap * 2) / 3, h = w * 1.45, x0 = (W - pics.length * w - (pics.length - 1) * gap) / 2;
+                pics.forEach((im, k) => {
+                    const px = x0 + k * (w + gap), r = Math.max(w / im.width, h / im.height), sw = w / r, sh = h / r;
+                    x.save(); x.beginPath(); x.roundRect(px, y, w, h, 28); x.clip(); x.drawImage(im, (im.width - sw) / 2, (im.height - sh) / 2, sw, sh, px, y, w, h); x.restore();
+                });
+                y += h + 90;
+            } else y += 40;
+            const stats = recapStats(d).slice(0, 6);
+            stats.forEach((s, k) => {
+                const px = 80 + (k % 2) * ((W - 160) / 2), py = y + Math.floor(k / 2) * 190;
+                x.fillStyle = '#fff'; x.font = '800 78px ' + B; x.fillText(fit(s.v, (W - 200) / 2), px, py + 70);
+                x.fillStyle = 'rgba(255,255,255,.72)'; x.font = '600 36px ' + F; x.fillText(fit(s.l, (W - 200) / 2), px, py + 124);
+            });
+            y += Math.ceil(stats.length / 2) * 190 + 40;
+            if (d.genres[0]) { x.fillStyle = 'rgba(255,255,255,.72)'; x.font = '600 36px ' + F; x.fillText('Top genre', 80, y + 10); x.fillStyle = '#D4FF3A'; x.font = '800 64px ' + B; x.fillText(fit(d.genres[0].k, W - 160), 80, y + 86); }
+            x.fillStyle = 'rgba(255,255,255,.6)'; x.font = '600 32px ' + F; x.fillText('dripslayer1.github.io/anicoop', 80, H - 80);
+            return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('no picture')), 'image/png'));
+        };
+        const num = (n) => Number(n || 0).toLocaleString();
+        const recapStats = (d) => [d.eps && { v: num(d.eps), l: d.eps === 1 ? 'episode' : 'episodes' }, d.chapters && { v: num(d.chapters), l: d.chapters === 1 ? 'chapter' : 'chapters' }, d.hours && { v: num(d.hours), l: 'hours played' },
+            d.done.length && { v: num(d.done.length), l: d.done.length === 1 ? 'title finished' : 'titles finished' }, d.workouts && { v: num(d.workouts), l: d.workouts === 1 ? 'workout' : 'workouts' }, d.songs && { v: num(d.songs), l: 'songs liked' }, d.days && { v: num(d.days), l: d.days === 1 ? 'day here' : 'days here' }].filter(Boolean);
+        const recapShare = async (how) => {
+            if (recap.sharing || !recap.data) return;
+            recap.sharing = true;
+            try {
+                const blob = await recapImage(recap.data), file = new File([blob], `anicoop-${recap.data.year}.png`, { type: 'image/png' });
+                if (how === 'share') { await navigator.share({ files: [file] }); return; }
+                const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+                setTimeout(() => URL.revokeObjectURL(a.href), 30e3);
+                showToast('Picture saved');
+            } catch (err) { if (err?.name !== 'AbortError') showToast('Could not make the picture', 'error'); }   // (AbortError: closed the share window)
+            finally { recap.sharing = false; }
+        };
+        const canShareRecap = (() => { try { return !!navigator.canShare?.({ files: [new File([''], 'a.png', { type: 'image/png' })] }); } catch { return false; } })();
+
         // Home poster stack: one trending pick from each of Anime, Movies & TV, Games and Manga, different every visit.
         // The pools are cached, so the posters are chosen before the intro plays and never swap mid-animation.
         const heroPool = ref([]);
@@ -7890,8 +8022,11 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
         // ---------- v1.5 "What's new": after an update, a small window lists what changed (once per version, on this
         // device). Someone new gets the tour instead. Settings → Account opens it again.
         // Each release: bump APP_VERSION (the footer shows it) and put its list in WHATS_NEW.
-        const APP_VERSION = '1.9.0';
+        const APP_VERSION = '1.9.1';
         const WHATS_NEW = {
+            '1.9.1': [
+                { icon: 'fa-gift', t: 'Your year', d: 'Everything you watched, read, played and lifted this year as a little story, with a picture at the end to save or share. It’s on Home in December and January, and always on your profile.' },
+            ],
             '1.9.0': [
                 { icon: 'fa-house', t: 'A Home that’s about you', d: 'What you’re watching, reading and playing with its +1 button, the next episodes this week and what your friends are up to, all on the first screen.' },
                 { icon: 'fa-ellipsis', t: 'A calmer top bar on phones', d: 'Search, alerts and chat stay and are easier to tap. Friends, invites, feedback and settings are under the ⋯ button.' },
@@ -12742,6 +12877,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
                 else if (sheetAnime.value) closeSheet();
                 else if (randomOpen.value) randomOpen.value = false;
                 else if (editForm.value.anime) closeEditor();
+                else if (recap.open) recap.open = false;
                 else if (moreOpen.value) moreOpen.value = false;
                 else if (notifOpen.value) notifOpen.value = false;
                 else if (invOpen.value) invOpen.value = false;
@@ -12790,6 +12926,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
             installPrompt, installApp, dismissInstall,
             trailerOf, trailerUrl, trailerExternal, playTrailer, closeTrailer,
 
+            recap, recapYear, recapSoon, recapNow, openRecap, recapGo, recapTap, recapShare, recapStats, canShareRecap,
             homeBusy, homeCont, homeAiring, homeFriends, homeHello, soloReady, moreOpen, toggleMore, moreBadge, fromMore, listMore, listMoreOn,
             notifications, notifOpen, unreadCount, bellNotifs, invOpen, invPulse, invCount, toggleInvites, openInviteTitle, openInviter, notifText, openNotification, markAllRead, clearNotifications, systemNotifOn, enableSystemNotifs,
             comments, commentsLoading, commentFilter, commentDraft, commentEp, commentPosting, commentEpisodes, countFor, shownComments, isSpoiler, revealed, setCommentFilter, postComment, deleteComment, epLabel,
