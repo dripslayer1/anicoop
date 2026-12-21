@@ -8,6 +8,10 @@
 //   supabase secrets set TWITCH_CLIENT_ID=... TWITCH_CLIENT_SECRET=...
 //   supabase functions deploy igdb
 
+// v1.8.5 no request waits longer than 25 s: a website that never answers used to keep the app loading until Supabase
+// stopped the whole function (about 2.5 minutes)
+const fetch = (url: string, init: RequestInit = {}) => globalThis.fetch(url, { signal: AbortSignal.timeout(25000), ...init });
+
 // tolerate secrets pasted with spaces, line breaks or quotes around them
 const clean = (v: string | undefined) => (v ?? '').trim().replace(/^['"]|['"]$/g, '').trim();
 const CLIENT_ID = clean(Deno.env.get('TWITCH_CLIENT_ID'));
@@ -330,7 +334,7 @@ const spotify = async (body: Record<string, any>) => {
 // Browsers can't read other websites, so extensions fetch pages (HTML) and images through here.
 // Only signed-in users can call this function; local / private network addresses are refused.
 // (v1.5 also IPv4 addresses written as IPv6, link-local IPv6 and local-only names like printer.local)
-const PRIVATE_HOST = /^(localhost|127\.|10\.|0\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?$|\[?f[cd][0-9a-f]{2}:|\[?::ffff:|\[?fe80:)|\.(localhost|local|internal|lan|home\.arpa)$/i;
+const PRIVATE_HOST = /^(localhost|127\.|10\.|0\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|\[?::\]?$|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?$|\[?f[cd][0-9a-f]{2}:|\[?::ffff:|\[?fe80:)|\.(localhost|local|internal|lan|home\.arpa)$/i;
 const PRIVATE_IP = /^(127\.|10\.|0\.|192\.168\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|172\.(1[6-9]|2\d|3[01])\.|::1$|f[cd][0-9a-f]{2}:|fe80:|::ffff:)/i;
 const privateByDns = async (host: string) => {
     if (/^[\d.]+$/.test(host) || host.includes(':')) return false;   // an address, already checked by PRIVATE_HOST

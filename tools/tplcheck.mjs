@@ -1,6 +1,6 @@
 // Template checker: every name a template uses must come from its setup() return / props.
 // Also lists setup return keys that nothing uses (dead code candidates).
-// usage (from an empty folder): npm i parse5@7 acorn@8 acorn-walk@8 @vue/compiler-dom@3.5.13, then node tplcheck.mjs <repo>
+// usage: cd tools && npm run check
 // A name the template uses that setup() doesn't return renders as undefined (a silent bug); expect "problems: 0".
 import fs from 'node:fs';
 import { parse, serialize } from 'parse5';
@@ -9,8 +9,8 @@ import * as walk from 'acorn-walk';
 import { compile } from '@vue/compiler-dom';
 
 const repo = process.argv[2];
-const html = fs.readFileSync(repo + '/index.html', 'utf8');
-const js = fs.readFileSync(repo + '/app.js', 'utf8');
+const html = fs.readFileSync(repo + '/src/index.html', 'utf8');
+const js = fs.readFileSync(repo + '/src/app.js', 'utf8');
 
 const find = (node, pred) => {
     if (pred(node)) return node;

@@ -1,11 +1,11 @@
 // Structural checks on index.html's in-DOM Vue template (what the browser's parser does to it).
-// usage (from an empty folder): npm i parse5@7, then node htmlcheck.mjs <repo>. Expect only the two intentional
+// usage: cd tools && node htmlcheck.mjs ..  Expect only the two intentional
 // "v-if and v-for on the same <template>" lines (feed polls / debates use v-for as a local variable).
 import fs from 'node:fs';
 import { parse } from 'parse5';
 
 const repo = process.argv[2];
-const html = fs.readFileSync(repo + '/index.html', 'utf8');
+const html = fs.readFileSync(repo + '/src/index.html', 'utf8');
 const lineOf = (off) => html.slice(0, off).split('\n').length;
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
 const doc = parse(html, { sourceCodeLocationInfo: true });

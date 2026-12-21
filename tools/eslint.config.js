@@ -1,5 +1,4 @@
-// ESLint for app.js (catches undefined names, duplicate keys, dead variables): from an empty folder with
-// { "type": "module" } in package.json: npm i eslint@9 globals@15, copy app.js next to this file, npx eslint app.js
+// ESLint for src/app.js + src/gym.js (catches undefined names, duplicate keys, dead variables): cd tools && npm run check
 import globals from 'globals';
 import js from '@eslint/js';
 export default [
