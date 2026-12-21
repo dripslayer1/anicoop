@@ -1652,3 +1652,32 @@ at waits it out and tries again (one "AniList is busy…" note), background jobs
 ## v1.8.4 — no trailer button on posters on phones
 
 No SQL / Edge Function, no What's new. On touch screens the play-trailer button sat over every poster (Feedback: "I just wanna see the poster clearly"). It's hidden there now (`.trailer-btn:not(.is-song)`); the trailer is on the title's page, and song cards keep their play button. Computers: unchanged (it shows on hover).
+
+## v1.8.5 — a check of the whole app: faster start, chats, catching up
+
+No SQL. **Edge Function `igdb`: redeploy when it suits you** (adds a 25 s limit per request and refuses two more kinds
+of private address; everything works without it).
+
+**The files moved.** What you edit is in `src/` now: `src/app.js`, `src/gym.js`, `src/index.html`, `src/input.css`.
+`index.html`, `app.js` and `app.css` next to this file are **built** from them, don't edit those:
+
+    cd tools
+    npm ci            (once)
+    npm run check     (lint + every name the page uses exists)
+    npm run build     (writes index.html, app.js, app.css, and the version in sw.js, from APP_VERSION)
+    npm run dev       (test server: /dev.html = src/ as it is, / = the built site)
+
+- **Start-up**: the page's template (760 KB) was sent as is and compiled by Vue on every phone at every start, with a
+  blank screen meanwhile. The build does that once: the browser gets ready-made code, Vue without its compiler, and a
+  splash that shows at once. The service worker keeps covers, fonts and Vue between releases.
+- **Chats** loaded the oldest 300 messages, so a longer chat never showed its new ones. Newest 100 first now, older ones
+  when you scroll up. Opening a chat from another page lands at the bottom, pictures and new messages don't move you while
+  you read older ones, and a half-typed message stays with its own chat.
+- **Catching up** (`catchUp`): live updates missed while the phone slept or was offline are fetched on return (list
+  changes compared by `updated_at`, so only what differs is downloaded).
+- **Settings** (`saveSettings`): only what you changed is written, on top of what's saved. A failed load used to let old
+  settings from this browser overwrite yours, and so did a tab left open.
+- **Friends' lists** load without the titles' details (most of the download when the app opens).
+- **Alerts**: two open devices don't both report the same new episode. A failed refresh keeps what's on screen.
+- **Gym**: a double tap on Finish saved the workout twice; switching kg / lb converts the workout you're doing.
+- **Sign-in page**: ~25 requests that could only fail are gone (they run after signing in).

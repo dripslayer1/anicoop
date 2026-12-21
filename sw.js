@@ -1,9 +1,12 @@
 /* anicoop service worker — makes the app installable, fast to open and usable offline.
-   When you change app files, bump REL here AND the ?v= of app.css / app.js in index.html (the same value), so everyone
-   gets the update automatically. */
-const REL = '1.8.4';
+   REL is set by tools/build.mjs (from APP_VERSION in src/app.js), together with the ?v= of app.css / app.js in
+   index.html, so everyone gets the update automatically. */
+const REL = '1.8.5';
 const VERSION = 'anicoop-v' + REL;
-const SHELL = ['./', 'index.html', `app.css?v=${REL}`, `gym.js?v=${REL}`, `app.js?v=${REL}`, 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon.svg'];
+// v1.8.5 covers, Vue, fonts and icons don't change with a release: they're kept (every update used to throw them away
+// and download them all again)
+const KEEP = { cdn: 'anicoop-cdn', img: 'anicoop-img' };
+const SHELL = ['./', 'index.html', `app.css?v=${REL}`, `app.js?v=${REL}`, 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon.svg'];
 const CDN = /^(https:\/\/(unpkg\.com|cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com))/;
 const IMAGES = /^https:\/\/(s4\.anilist\.co|images\.igdb\.com)\//;
 
@@ -14,7 +17,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => !k.startsWith(VERSION)).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && !Object.values(KEEP).includes(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -22,18 +25,17 @@ self.addEventListener('activate', (e) => {
 const staleWhileRevalidate = async (req, cacheName) => {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(req);
-  const network = fetch(req).then((res) => { if (res.ok || res.type === 'opaque') cache.put(req, res.clone()); return res; }).catch(() => cached);
+  const network = fetch(req).then((res) => { if (res.ok || res.type === 'opaque') cache.put(req, res.clone()).catch(() => {}); return res; }).catch(() => cached || Response.error());
   return cached || network;
 };
 
-const cacheFirst = async (req, cacheName, max = 400) => {
+const cacheFirst = async (req, cacheName, max = 300) => {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(req);
   if (cached) return cached;
   const res = await fetch(req);
   if (res.ok || res.type === 'opaque') {
-    cache.put(req, res.clone());
-    cache.keys().then((keys) => { if (keys.length > max) cache.delete(keys[0]); });
+    cache.put(req, res.clone()).then(() => cache.keys()).then((keys) => Promise.all(keys.slice(0, Math.max(0, keys.length - max)).map((k) => cache.delete(k)))).catch(() => {});   // (a full disk is no reason to fail)
   }
   return res;
 };
@@ -73,12 +75,13 @@ self.addEventListener('fetch', (e) => {
   const url = req.url;
 
   if (req.mode === 'navigate') {                           // the page itself: fresh when online, cached when offline
-    e.respondWith(fetch(req, { cache: 'no-cache' }).then((res) => { const copy = res.clone(); caches.open(VERSION).then((c) => c.put('index.html', copy)); return res; })   // clone right away: the page reads the body
+    e.respondWith(fetch(req, { cache: 'no-cache' }).then((res) => { if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put('index.html', copy)).catch(() => {}); } return res; })   // clone right away: the page reads the body
       .catch(() => caches.match('index.html')));
     return;
   }
-  if (CDN.test(url)) { e.respondWith(staleWhileRevalidate(req, VERSION + '-cdn')); return; }
-  if (IMAGES.test(url)) { e.respondWith(cacheFirst(req, VERSION + '-img')); return; }
+  // (jsdelivr / cdnjs addresses name an exact version and font files never change: no need to ask again every time)
+  if (CDN.test(url)) { e.respondWith(/^https:\/\/fonts\.googleapis\.com/.test(url) ? staleWhileRevalidate(req, KEEP.cdn) : cacheFirst(req, KEEP.cdn, 80)); return; }
+  if (IMAGES.test(url)) { e.respondWith(cacheFirst(req, KEEP.img)); return; }
   const u = new URL(url);
   if (u.origin === self.location.origin) { e.respondWith(/[?&]v=/.test(u.search) ? versioned(req) : networkFirst(req)); return; }
   // everything else (Supabase, AniList API) goes straight to the network

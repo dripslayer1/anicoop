@@ -1,6 +1,6 @@
 /** Tailwind build config (only needed if you change styles – the compiled app.css is already included). */
 module.exports = {
-  content: ['./index.html', './app.js'],
+  content: ['./src/index.html', './src/app.js', './src/gym.js'],
   future: { hoverOnlyWhenSupported: true },  // no sticky hover effects on phones
   theme: {
     extend: {

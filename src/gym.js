@@ -115,12 +115,23 @@ const GymSection = {
         const show = (kg) => { if (kg == null || kg === '') return ''; const v = lb.value ? kg * LB : kg; return Math.round(v * (lb.value ? 2 : 4)) / (lb.value ? 2 : 4); };
         const toKg = (v) => (lb.value ? num(v) / LB : num(v));
         const showW = (kg) => (kg == null || kg === '' ? '' : r1(lb.value ? kg * LB : kg));   // body weight: to 0.1 (lifts: to plate steps)
-        let saveTimer = null;
+        let saveTimer = null, settingsOk = false;
         const saveSettings = () => { clearTimeout(saveTimer); saveTimer = setTimeout(async () => {
+            if (!settingsOk) return;   // (v1.8.5 your plan wasn't loaded: saving now would write an empty one over it)
             const { error } = await sb.from('gym_settings').upsert({ user_id: props.user, data: JSON.parse(JSON.stringify(S.settings)), updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
             if (error && !S.missing) say('Could not save your gym settings: ' + error.message, 'error');
         }, 600); };
-        const setUnits = (u) => { S.settings.units = u; saveSettings(); };
+        // v1.8.5 the numbers you typed in the workout you're doing change along (100 kg stayed "100" and turned into 100 lb)
+        const alignActive = () => {
+            const a = active.value, u = S.settings.units; if (!a || (a.unit || 'kg') === u) return;
+            a.exercises.forEach(e => {
+                if (!isWeighted(e.kind)) return;
+                e.sets.forEach(s => { if (s.w !== '' && s.w != null) s.w = show(a.unit === 'lb' ? num(s.w) / LB : num(s.w)); });
+                if (e.hint) e.hint = suggest(e.name, e.reps)?.text || '';
+            });
+            a.unit = u;
+        };
+        const setUnits = (u) => { S.settings.units = u; alignActive(); saveSettings(); };
 
         // ---------- loading ----------
         const load = async () => {
@@ -136,16 +147,17 @@ const GymSection = {
             const err = st.error || rt.error || wk.error || dy.error;
             S.loading = false;
             if (err) { S.missing = /gym_|schema cache|does not exist/i.test(err.message || ''); S.error = S.missing ? '' : err.message; return; }
-            S.missing = false;
+            S.missing = false; settingsOk = true;
             const d = defaults(), x = st.data?.data || {};
             S.settings = { ...d, ...x, targets: { ...d.targets, ...(x.targets || {}) }, profile: { ...d.profile, ...(x.profile || {}) }, schedule: x.schedule || {}, custom: x.custom || [] };
             S.routines = rt.data || [];
             S.workouts = (wk.data || []).sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)));
             S.days = Object.fromEntries((dy.data || []).map(r => [r.day, r]));
+            alignActive();
             loadFoods(S.foodsDay); loadRecents();
         };
         onMounted(load);
-        watch(() => props.user, (u, o) => { if (u && u !== o) { active.value = lsGet('active'); load(); } });
+        watch(() => props.user, (u, o) => { if (u && u !== o) { settingsOk = false; active.value = lsGet('active'); load(); } });
 
         // ---------- exercises ----------
         const allExercises = computed(() => [...GYM_EXERCISES, ...(S.settings.custom || []).map(c => ({ ...c, custom: true }))]);
@@ -224,9 +236,9 @@ const GymSection = {
             if (s.done) startRest(e.rest || S.settings.restSec);
         };
         const discard = async () => { if (await ask({ title: 'Discard this workout?', body: 'Nothing is saved.', ok: 'Discard' })) { active.value = null; stopRest(); } };
-        const summary = ref(null);
+        const summary = ref(null), finishing = ref(false);
         const finish = async () => {
-            const a = active.value; if (!a) return;
+            const a = active.value; if (!a || finishing.value) return;   // (v1.8.5 a second tap while it saves made a second workout)
             const conv = (v, kind) => (kind === 'c' || kind === 't' ? num(v) : a.unit === 'lb' ? num(v) / LB : num(v));
             const exercises = a.exercises.map(e => ({ name: e.name, muscle: e.muscle, kind: e.kind,
                 sets: e.sets.filter(s => s.done || num(s.r) > 0).map(s => ({ w: Math.round(conv(s.w, e.kind) * 100) / 100, r: num(s.r) })) })).filter(e => e.sets.length);
@@ -242,7 +254,9 @@ const GymSection = {
                 else if (nb > best + 0.01) prs.push(`${e.name}: best estimated 1RM, ${show(nb)} ${unit.value}`);
             });
             const row = { user_id: props.user, name: (a.name || 'Workout').slice(0, 80), routine_id: a.routineId, started_at: new Date(a.startedAt).toISOString(), ended_at: new Date().toISOString(), exercises, notes: (a.notes || '').slice(0, 2000) || null };
-            const { data, error } = await sb.from('gym_workouts').insert(row).select().single();
+            finishing.value = true;
+            const { data, error } = await sb.from('gym_workouts').insert(row).select().single().then(r => r, (err) => ({ data: null, error: err }));
+            finishing.value = false;
             if (error) { say('Could not save the workout: ' + error.message, 'error'); return; }
             S.workouts.unshift(data || row);
             const vol = exercises.reduce((t, e) => t + (isWeighted(e.kind) ? e.sets.reduce((x, s) => x + (s.w || 0) * (s.r || 0), 0) : 0), 0);
@@ -554,7 +568,7 @@ const GymSection = {
 
         return {
             GYM_TABS, GYM_MUSCLES, GYM_DAYS, GYM_MEALS, GYM_TEMPLATES, GYM_ACTIVITY, S, tab, unit, lb, show, showW, setUnits, saveSettings, fmtDay, fmtDate, fmtDur, clock, num, r1,
-            exInfo, fieldLabel, isWeighted, lastText, prevOf, setText, active, elapsed, startWorkout, todayRoutine, addSet, removeSet, moveEx, removeEx, toggleDone, discard, finish, summary,
+            exInfo, fieldLabel, isWeighted, lastText, prevOf, setText, active, elapsed, startWorkout, todayRoutine, addSet, removeSet, moveEx, removeEx, toggleDone, discard, finish, finishing, summary,
             deleteWorkout, openWorkout, workoutVol, rest, stopRest, restAdd, picker, openPicker, pickerList, usedCount, pickEx, addCustom,
             editR, openRoutine, saveRoutine, deleteRoutine, moveREx, setDay, weekOrder, routineName, applyTemplate,
             prog, loggedExercises, progSessions, progKind, prs, progChart, thisWeek, weeks, muscleSets, streak, heat,
