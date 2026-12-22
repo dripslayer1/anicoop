@@ -319,6 +319,7 @@ const timeAgo = (iso) => {
 };
 const emptyForm = () => ({ anime: null, status: 'PLANNING', score: 0, progress: 0 });
 // rewatch counters (media_data.rep, one number per repeat) and the hidden "lil bro" flag live inside media_data, so they need no new column
+const rowDrag = { held: false, stop: null };   // v1.10.3 dragging sideways rows with the mouse (at the end of this file)
 const listRow = (r) => ({ anime: normMedia(r.media_type === 'ADULT' || r.media_type === 'ADULT_ANIME' ? { ...r.media_data, isAdult: true } : r.media_data), dbType: r.media_type || null, status: r.media_type === 'SONG' && r.status === 'WATCHING' ? 'COMPLETED' : r.status, score: Number(r.score) || 0, progress: r.progress || 0, updatedAt: r.updated_at, createdAt: r.created_at || r.updated_at,
     startedOver: !!r.media_data?.so, rewatchedEps: Math.max(0, Number(r.media_data?.rx) || 0),
     repeats: Array.isArray(r.media_data?.rep) ? r.media_data.rep.map(n => Math.max(0, Number(n) || 0)).slice(0, MAX_REPEATS) : [], lilbro: !!r.media_data?.lilbro, rewish: !!r.media_data?.rw, rotation: !!r.media_data?.rot, watchLink: typeof r.media_data?.wl === 'string' ? r.media_data.wl : '', readPos: r.media_data?.rp && typeof r.media_data.rp === 'object' ? r.media_data.rp : null });
@@ -6681,7 +6682,7 @@ createApp({
         const continueWatching = computed(() => contOf(false));
         const continueAdult = computed(() => (adultView.value && adultListOk.value && ['ANIME', 'MANGA'].includes(mediaType.value) ? contOf(true) : []));
         const contRows = computed(() => [{ k: 'main', adult: false, list: continueWatching.value }, { k: '18', adult: true, list: continueAdult.value }].filter(r => r.list.length));
-        // v2.1 drag the Continue cards sideways to reorder them (on a phone: hold a card for a moment, then drag)
+        // v2.1 reorder the Continue cards: hold one for a moment, then drag (v1.10.3 with a mouse too: a quick drag scrolls the row)
         const cw = reactive({ key: null, from: -1, over: -1, dx: 0, w: 0, adult: false });
         let cwPend = null, cwMids = [], cwTimer = null, cwDragged = false, cwRow = null;
         const cwStart = () => {
@@ -6692,6 +6693,7 @@ createApp({
             const b = cards[p.idx]?.getBoundingClientRect();
             Object.assign(cw, { key: p.key, from: p.idx, over: p.idx, dx: 0, w: (b?.width || 380) + 16 });
             p.startX = p.x + cwRow.scrollLeft;
+            rowDrag.held = true; cwRow.style.scrollSnapType = 'none';   // v1.10.3 this card is being moved: the row stays where it is (snapping made it run along)
             try { p.el.setPointerCapture(p.id); } catch {}
             if (p.touch) navigator.vibrate?.(15);
         };
@@ -6700,14 +6702,14 @@ createApp({
             cwDragged = false; cw.adult = adult;
             cwPend = { idx, key: item.key, x: e.clientX, y: e.clientY, id: e.pointerId, el: e.currentTarget, touch: e.pointerType !== 'mouse' };
             clearTimeout(cwTimer);
-            if (cwPend.touch) cwTimer = setTimeout(cwStart, 380);
+            cwTimer = setTimeout(cwStart, 380);
         };
         const cwMove = (e) => {
             if (!cwPend) return;
             if (!cw.key) {
                 const far = Math.abs(e.clientX - cwPend.x) > 6 || Math.abs(e.clientY - cwPend.y) > 6;
-                if (cwPend.touch) { if (far) { clearTimeout(cwTimer); cwPend = null; } return; }   // a swipe before the hold: normal scrolling
-                if (Math.abs(e.clientX - cwPend.x) > 6) cwStart(); else return;
+                if (far) { clearTimeout(cwTimer); cwPend = null; }   // a swipe or drag before the hold: normal scrolling
+                return;
             }
             cwDragged = true;
             if (e.clientX < 60) cwRow.scrollLeft -= 14; else if (e.clientX > window.innerWidth - 60) cwRow.scrollLeft += 14;
@@ -6716,7 +6718,7 @@ createApp({
             cw.over = cwMids.reduce((n, m, k) => n + (k !== cw.from && at > m ? 1 : 0), 0);
         };
         const cwEnd = (cancel = false) => {
-            clearTimeout(cwTimer);
+            clearTimeout(cwTimer); rowDrag.held = false; if (cw.key && cwRow) cwRow.style.scrollSnapType = '';
             const { key, from, over } = cw;
             cwPend = null; Object.assign(cw, { key: null, from: -1, over: -1, dx: 0 });
             if (!key || cancel || over === from) return;
@@ -8169,7 +8171,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
         // ---------- v1.5 "What's new": after an update, a small window lists what changed (once per version, on this
         // device). Someone new gets the tour instead. Settings → Account opens it again.
         // Each release: bump APP_VERSION (the footer shows it) and put its list in WHATS_NEW.
-        const APP_VERSION = '1.10.2';
+        const APP_VERSION = '1.10.3';
         const WHATS_NEW = {
             '1.10.0': [
                 { icon: 'fa-bell', t: 'Notifications when anicoop is closed', d: 'Turn them on under Settings → Notifications → On this device. On an iPhone, add anicoop to your Home Screen first.' },
@@ -13125,6 +13127,65 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
         };
     }
 }).component('gym-section', typeof GymSection !== 'undefined' ? GymSection : { template: '<p class="p-8 text-sub">The gym didn’t load: reload the page.</p>' }).component('quick-add', QuickAdd).component('track-row', TrackRow).component('poster-card', PosterCard).component('user-avatar', UserAvatar).component('score-input', ScoreInput).directive('infinite', InfiniteScroll).directive('dock-height', DockHeight).directive('drag-fab', DragFab).directive('focus-select', { mounted: (el) => setTimeout(() => { el.focus(); el.select?.(); }, 60) }).mount('#app');
+
+// v1.10.3 with a mouse: hold any sideways row (cards, covers, chips) and drag it, like a swipe on a phone. Touch screens
+// already do this themselves. Let go while moving and it glides on, stopping with a card at the edge.
+document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || !(e.target instanceof Element)) return;
+    if (e.target.closest('input, textarea, select, video, iframe, [contenteditable="true"], [draggable="true"]')) return;
+    let row = e.target;
+    for (; row && row !== document.body; row = row.parentElement) {
+        if (row.scrollWidth <= row.clientWidth + 8 || row.scrollHeight > row.clientHeight + 8 && /auto|scroll/.test(getComputedStyle(row).overflowY)) continue;
+        if (/auto|scroll/.test(getComputedStyle(row).overflowX)) break;
+    }
+    if (!row || row === document.body) return;
+    if (e.target === row && e.offsetY >= row.clientHeight) return;   // (that's its scroll bar)
+    rowDrag.stop?.();   // still gliding: catch it
+    const x0 = e.clientX, y0 = e.clientY, left0 = row.scrollLeft;
+    let on = false, trail = [];
+    const move = (m) => {
+        const dx = m.clientX - x0, dy = m.clientY - y0;
+        if (!(m.buttons & 1) || rowDrag.held) { end(m); return; }
+        if (!on) {
+            if (Math.abs(dy) > 12 && Math.abs(dx) <= 6) { end(m); return; }   // up or down: not this
+            if (Math.abs(dx) <= 6) return;
+            on = true;
+            getSelection()?.removeAllRanges();
+            document.documentElement.classList.add('row-dragging');
+            row.style.scrollSnapType = 'none'; row.style.scrollBehavior = 'auto';
+            try { row.setPointerCapture(m.pointerId); } catch {}
+        }
+        row.scrollLeft = left0 - dx;
+        trail = [...trail.filter(t => m.timeStamp - t.t < 90), { x: m.clientX, t: m.timeStamp }];
+    };
+    const noGhost = (d) => d.preventDefault();   // (the browser's own "drag this picture / link")
+    const end = (m) => {
+        ['pointermove', 'pointerup', 'pointercancel'].forEach((n, i) => document.removeEventListener(n, i ? end : move));
+        window.removeEventListener('blur', end); document.removeEventListener('dragstart', noGhost);
+        if (!on) return;
+        on = false;
+        document.documentElement.classList.remove('row-dragging');
+        // the click that follows a drag isn't a click on the card
+        const eat = (c) => { c.preventDefault(); c.stopPropagation(); };
+        document.addEventListener('click', eat, true); setTimeout(() => document.removeEventListener('click', eat, true), 60);
+        const a = trail[0], b = trail.at(-1), moving = m.type === 'pointerup' && a && b.t > a.t && m.timeStamp - b.t < 60;
+        const max = row.scrollWidth - row.clientWidth;
+        let to = Math.min(max, Math.max(0, row.scrollLeft - (moving ? (b.x - a.x) / (b.t - a.t) * 260 : 0)));
+        row.style.scrollSnapType = '';
+        if (getComputedStyle(row).scrollSnapType !== 'none' && to > 0 && to < max) {
+            const edge = row.getBoundingClientRect().left + (parseFloat(getComputedStyle(row).paddingLeft) || 0);
+            to = [...row.children].map(c => Math.min(max, Math.max(0, row.scrollLeft + c.getBoundingClientRect().left - edge))).reduce((n, v) => Math.abs(v - to) < Math.abs(n - to) ? v : n, 1e9);
+        }
+        row.style.scrollSnapType = 'none';
+        const done = () => { clearTimeout(timer); row.removeEventListener('scrollend', done); rowDrag.stop = null; row.style.scrollSnapType = ''; row.style.scrollBehavior = ''; };
+        const timer = setTimeout(done, 900);
+        rowDrag.stop = () => { done(); row.scrollTo({ left: row.scrollLeft, behavior: 'instant' }); };
+        row.addEventListener('scrollend', done);
+        row.scrollTo({ left: to, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    };
+    document.addEventListener('pointermove', move); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+    window.addEventListener('blur', end); document.addEventListener('dragstart', noGhost);
+});
 
 // Offline support + "install as app"
 // (v1.5 not on this computer's own test server: app.js is served from the saved copy until its ?v= changes, which would
