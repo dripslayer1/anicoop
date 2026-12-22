@@ -1763,3 +1763,15 @@ No SQL, no Edge Function change.
 
 - **Home on a computer**: the cards under New episodes and Friends all have the same height (a tall cover used to stretch its card)
   and are a bit smaller, the sections are bigger, and the posters on the right start level with the Continue cards.
+
+## v1.10.6 — Home on one grid, drag up and down
+
+No SQL, no Edge Function change.
+
+- **Home on a computer** is one grid: two equal halves, the Continue cards exactly above the cards of the bottom row, the same
+  gaps everywhere. On wide screens the four posters are bigger, stand next to each other and fill the right half, from the top
+  of the Continue cards to the bottom of the sections.
+- **The New episodes / Friends row is there right away**: it starts with what this device showed last time (like Continue) and
+  doesn't wait for the opening animation. The Continue row stops on whole cards; on smaller screens its end fades out.
+- **Hold and drag works up and down too** (mouse): the leaderboard and every other page, lists that scroll by themselves and
+  windows. Let go while moving and it glides on. Text can still be selected, and holding a Continue card still reorders it.
