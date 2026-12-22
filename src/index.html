@@ -156,12 +156,12 @@
                     <template v-if="homeBusy">
                         <p class="kicker intro-el i-rise" style="--d:0">// {{ homeHello.toLowerCase() }}</p>
                         <h1 class="hm-name intro-el i-rise" style="--d:1">{{ currentProfile?.username || 'anicoop' }}</h1>
-                        <section v-if="!soloReady || homeCont.length" class="mt-6 intro-el i-rise" style="--d:2">
+                        <section v-if="homeCont.length || !(soloReady || homeFirst.length)" class="mt-6 intro-el i-rise" style="--d:2">
                             <h2 class="hm-h">Continue</h2>
                             <div class="hm-row">
-                                <template v-if="!soloReady"><div v-for="n in 2" :key="n" class="hm-card skeleton"></div></template>
-                                <div v-for="x in (soloReady ? homeCont : [])" :key="x.anime.id" class="hm-card" role="button" tabindex="0" @click.stop="continueItem(x)" @keydown.enter.self="continueItem(x)" :style="{ '--c': x.sec.color }">
-                                    <img :src="x.anime.bannerImage || x.anime.coverImage?.large" loading="lazy" decoding="async" alt="">
+                                <template v-if="!soloReady && !homeFirst.length"><div v-for="n in 2" :key="n" class="hm-card skeleton"></div></template>
+                                <div v-for="(x, n) in homeCont" :key="x.anime.id" class="hm-card" role="button" tabindex="0" @click.stop="homeDo(continueItem, x)" @keydown.enter.self="homeDo(continueItem, x)" :style="{ '--c': x.sec.color }">
+                                    <img :src="x.anime.bannerImage || x.anime.coverImage?.large" :loading="n < 4 ? 'eager' : 'lazy'" :fetchpriority="n < 2 ? 'high' : 'auto'" decoding="async" alt="">
                                     <span class="hm-shade"></span>
                                     <span class="hm-body">
                                         <span class="hm-kind"><i class="fa-solid" :class="x.sec.icon"></i>{{ x.withNames ? 'with ' + x.withNames : x.sec.tiny || x.sec.short }}</span>
@@ -169,7 +169,7 @@
                                         <span class="hm-ep">{{ x.unit }} {{ x.progress || 0 }}<template v-if="x.anime.type !== 'GAME'"> / {{ x.anime.episodes || '?' }}</template><span v-if="x.fresh" class="cw-new">{{ x.fresh }} new</span></span>
                                         <span class="hm-bar"><i :style="{ width: progressPct(x) + '%' }"></i></span>
                                     </span>
-                                    <button class="hm-plus" @click.stop="bumpEpisode(x)" :title="'Add one to ' + titleOf(x.anime)">+1</button>
+                                    <button class="hm-plus" @click.stop="homeDo(bumpEpisode, x)" :title="'Add one to ' + titleOf(x.anime)"><i v-if="homeWait === x.anime.id" class="fa-solid fa-spinner fa-spin"></i><template v-else>+1</template></button>
                                 </div>
                             </div>
                         </section>

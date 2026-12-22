@@ -35,11 +35,11 @@ tags (see §3, v1.6). v1.5 was the "full deep check" release.
   Function change.** Check whether it was merged before starting the next change.
 
 **Versioning:** each release bumps three places:
-- `sw.js`: `const REL = '1.10.0'` (since v1.5 VERSION is built from it and the service worker precaches `app.css?v=REL` /
+- `sw.js`: `const REL = '1.10.1'` (since v1.5 VERSION is built from it and the service worker precaches `app.css?v=REL` /
   `app.js?v=REL` and serves them cache-first, so **REL must equal the `?v=` in index.html**; always use a tag never used
   before)
 - `index.html`: both `?v=` cache-busters (app.css, app.js)
-- `app.js`: `const APP_VERSION = '1.10.0'` (the footer shows it: `v{{ APP_VERSION }}`) and a `WHATS_NEW['<version>']` list of
+- `app.js`: `const APP_VERSION = '1.10.1'` (the footer shows it: `v{{ APP_VERSION }}`) and a `WHATS_NEW['<version>']` list of
   what changed (icon, title, one plain sentence each) — the "What's new" window shows it once per version per device
 - `README.md`: a new `## v9.x — …` section at the bottom, written in plain language for the owner, with an **Update:** line saying whether SQL or an Edge Function redeploy is needed.
 
@@ -507,7 +507,8 @@ These are cumulative; the README has one section per version.
 - **v1.8.5**: sources moved to `src/` (app.js, gym.js, index.html); root `index.html` / `app.js` / `app.css` + sw.js REL are written by `tools/build.mjs` (`cd tools && npm ci && npm run check && npm run build`, commit both). Only APP_VERSION is bumped by hand. Component templates can't contain `${}`. Chat paging (`chatPage`, `loadOlderMessages`, `chatStick`), `catchUp` / `syncSolo`, settings merge (`baseSettings`), `friendsTop` + `friendMedia`, `warmUp` after sign-in. Older notes in this file that say app.js / index.html mean the ones in src/.
 - **v1.9.0**: Home shows your things (`homeBusy`, `homeCont`, `homeAiring`, `homeFriends`, CSS `.hm-*`; the old hero is the `v-else` for empty accounts), phone "More" menu (`moreOpen`, `.hdr-more` = hidden under 1100 px, `.hdr-dots`), Lists `Filters` button on phones (`listMore`, `.la-more`, `.la-tools`), `unitOf(anime)` for words that must follow the title, not the section.
 - **v1.9.1**: "Your year" (`recap`, `buildRecap`, `recapImage`; CSS `.rc-*`, always dark). Slides are left out when they have no data (`d.slides`). Cover images are loaded with `?recap=1` + CORS because the service worker's saved copies can't go on a canvas.
-- **v1.10.0**: phone notifications. `notifications` insert/update trigger `push_notification` → `push_call` (pg_net) → Edge Function `push` (Verify JWT off) → `push_claim(id)` (once per notification + time, `push_log`) → Web Push, own VAPID keys in `push_state`. App: `PUSH_KINDS` (defaults must match `push_wanted()`; a new kind must also go in `push_kind()` and `wording()`), `push`, `checkPush`, `openPushed` (`?n=<id>` or a message from sw.js). Episodes: pg_cron job `anicoop-push-episodes` → `push_episodes_due` / `push_episode_out`. **Owner still has to run the SQL and deploy the function.**
+- **v1.10.0**: phone notifications. `notifications` insert/update trigger `push_notification` → `push_call` (pg_net) → Edge Function `push` (Verify JWT off) → `push_claim(id)` (once per notification + time, `push_log`) → Web Push, own VAPID keys in `push_state`. App: `PUSH_KINDS` (defaults must match `push_wanted()`; a new kind must also go in `push_kind()` and `wording()`), `push`, `checkPush`, `openPushed` (`?n=<id>` or a message from sw.js). Episodes: pg_cron job `anicoop-push-episodes` → `push_episodes_due` / `push_episode_out`. (SQL run and function deployed on Dec 22, 2026; Verify JWT must stay off after a redeploy.)
+- **v1.10.1**: Home's Continue uses `homeFirst` (localStorage `anicoop_home_first:<uid>`, then a small query) until `soloReady`; card actions go through `homeDo`, which waits for the real list. `selectAll` loads blocks 2+ four at a time.
 
 **Next steps**
 0. **When the owner reports back on v10.0,** check: MyAnimeList connect + a change showing up on MAL (the "Last sync

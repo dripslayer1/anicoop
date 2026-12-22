@@ -2903,11 +2903,14 @@ createApp({
         // Supabase returns at most 1000 rows per request, so big lists (1000+ titles) are read in pages.
         const selectAll = async (build, max = 20000) => {
             const out = [];
-            for (let from = 0; from < max; from += 1000) {
-                const { data, error } = await build().range(from, from + 999);
-                if (error) return { data: out.length ? out : null, error };
-                out.push(...(data || []));
-                if (!data || data.length < 1000) break;
+            // v1.10.1 the first 1000, then four blocks at a time (a long list used to wait for each block before the next)
+            for (let from = 0, n = 1; from < max; from += n * 1000, n = Math.min(4, Math.ceil((max - from) / 1000))) {
+                const got = await Promise.all(Array.from({ length: n }, (_, k) => build().range(from + k * 1000, from + k * 1000 + 999)));
+                for (const { data, error } of got) {
+                    if (error) return { data: out.length ? out : null, error };
+                    out.push(...(data || []));
+                    if (!data || data.length < 1000) return { data: out, error: null };
+                }
             }
             return { data: out, error: null };
         };
@@ -2950,6 +2953,7 @@ createApp({
         const loadUserData = async () => {
             if (!uid() || loadedUserId === uid()) return;
             loadedUserId = uid();
+            loadHomeFirst();   // v1.10.1
             // v1.5 all at once (they used to wait for each other: profile, then settings, then friends, then the lists)
             await Promise.all([fetchProfile().then(() => markActive()), fetchSettings(), fetchFriends(), fetchSolo(), fetchFavs(), fetchFavStaff(), fetchParties()]);
             pullParties(false);   // v1.6 titles your friends moved on while you were away
@@ -2980,7 +2984,7 @@ createApp({
             teardownRealtime();
             currentProfile.value = null;
             Object.assign(recap, { open: false, data: null, at: 0 });
-            soloReady.value = false; homeActs.value = []; homeActsAt = 0;
+            soloReady.value = false; homeFirst.value = []; homeActs.value = []; homeActsAt = 0;
             soloList.value = []; favCharacters.value = []; parties.value = []; savedState.clear(); leftNow.clear(); listWith.value = []; strictSolo.value = false; partyDraft.open = false;
             friendsList.value = []; pendingRequests.value = []; sentRequests.value = []; friendEntries.value = [];
             notifications.value = []; daysActive.value = 0; feed.value = []; favStaff.value = []; entity.value = null; chats.value = []; chatWith.value = null; chatMessages.value = []; adultAllowed.value = false; isOwner.value = false; songsCfg.ready = false; extraProfiles.value = []; settingsLoaded = false; baseSettings = {}; baseNotif = {}; clearTimeout(settingsRetry); settingsOpen.value = false;
@@ -3023,6 +3027,7 @@ createApp({
             }
         };
         const signOut = async () => {
+            try { localStorage.removeItem(HOME_FIRST_KEY + uid()); } catch {}
             if (pushSaved() === uid()) await pushStop();   // v1.10.0 your messages don't keep coming to a device you signed out of (sign in again and they do)
             await sb.auth.signOut();
             // v1.5 what belongs to your account doesn't stay behind in this browser for the next person who signs in here
@@ -3085,6 +3090,16 @@ createApp({
             soloList.value = (data || []).filter(r => r.media_data?.id).map(listRow);
             soloReady.value = true;
             savedState.clear(); soloList.value.forEach(noteSaved);   // v1.6 (watch together: what a count moved from)
+        };
+        // v1.10.1 Home's Continue doesn't wait for your whole list: first what this device showed last time, then a small
+        // request for only what you're in the middle of. Once the whole list is here, that's what Home uses.
+        const HOME_FIRST_KEY = 'anicoop_home_first:';
+        const homeFirst = ref([]);
+        const loadHomeFirst = async () => {
+            const me = uid(), show = (rows) => { homeFirst.value = rows.filter(r => r?.media_data?.id).map(listRow); };
+            try { show(JSON.parse(localStorage.getItem(HOME_FIRST_KEY + me) || '[]')); } catch {}
+            const { data, error } = await sb.from('list_entries').select('*').eq('user_id', me).in('status', ['WATCHING', 'REPEATING']).not('media_type', 'in', '(SONG,ADULT,ADULT_ANIME)').order('updated_at', { ascending: false }).limit(60);
+            if (!error && uid() === me && !soloReady.value) show(data || []);
         };
         const fetchFavs = async () => {
             const { data } = await sb.from('favorite_characters').select('*').eq('user_id', uid()).order('created_at');
@@ -6735,7 +6750,7 @@ createApp({
         // (every section at once; 18+ titles never show here, they keep their own row on the 18+ pages)
         const homeNow = ref(Date.now());
         setInterval(() => { if (currentAppView.value === 'home' && !document.hidden) homeNow.value = Date.now(); }, 60e3);
-        const homeMine = computed(() => soloList.value.filter(i => ['WATCHING', 'REPEATING'].includes(i.status) && typeOf(i) !== 'SONG' && !isAdultMedia(i.anime)));
+        const homeMine = computed(() => (soloReady.value ? soloList.value : homeFirst.value).filter(i => ['WATCHING', 'REPEATING'].includes(i.status) && typeOf(i) !== 'SONG' && !isAdultMedia(i.anime)));
         const homeCont = computed(() => homeMine.value.map(i => {
             const again = i.status === 'REPEATING', x = { ...i, withNames: withNames(i.anime.id), ...(again ? { progress: repeatNow(i), repeatNo: (i.repeats || []).length || 1 } : {}) };
             return { ...x, unit: unitOf(i.anime).short, sec: SECTIONS[SECTION_OF_TYPE[typeOf(i)]] || SECTIONS.anime, fresh: newEps(x) };
@@ -6770,10 +6785,33 @@ createApp({
         // your lists load.
         const homeKey = () => 'anicoop_home_on:' + uid();
         const homeBusy = computed(() => {
-            if (soloReady.value) return !!(homeCont.value.length || homeAiring.value.length || homeFriends.value.length);
+            if (soloReady.value || homeFirst.value.length) return !!(homeCont.value.length || homeAiring.value.length || homeFriends.value.length);
             try { return !!uid() && localStorage.getItem(homeKey()) === '1'; } catch { return false; }
         });
         watch(() => soloReady.value && uid() && (homeBusy.value ? '1' : '0'), (v) => { if (v) try { localStorage.setItem(homeKey(), v); } catch {} });
+        // what the next open starts with
+        const keepHomeFirst = debounce(() => {
+            if (!uid() || !soloReady.value) return;
+            const rows = [...homeMine.value].sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))).slice(0, 40)
+                .map(i => ({ media_id: i.anime.id, media_type: i.dbType, media_data: entryData(i), status: i.status, score: i.score, progress: i.progress, created_at: i.createdAt, updated_at: i.updatedAt }));
+            try { localStorage.setItem(HOME_FIRST_KEY + uid(), JSON.stringify(rows)); } catch {}
+        }, 1500);
+        watch(homeMine, () => { if (soloReady.value) keepHomeFirst(); });
+        // a card can be on screen before your list is: +1 and Continue then wait for it, so they count from what's really saved
+        const homeWait = ref(null);
+        const homeDo = async (fn, x) => {
+            const id = x.anime.id;
+            if (!soloReady.value) {
+                if (homeWait.value) return;
+                homeWait.value = id;
+                for (let k = 0; k < 200 && !soloReady.value && uid(); k++) await new Promise(r => setTimeout(r, 100));
+                homeWait.value = null;
+                if (!uid()) return;
+                if (!soloReady.value) { showToast('Your list hasn’t loaded yet: check your connection', 'error'); return; }
+                if (!soloEntry(id)) return;   // (taken off your list on another device: the card is gone too)
+            }
+            fn(homeCont.value.find(i => i.anime.id === id) || soloEntry(id) || x);
+        };
         const homeHello = computed(() => { const h = new Date(homeNow.value).getHours(); return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; });
 
         // ---------- v1.9.1 "Your year": the year as a story you tap through, with a picture to share at the end ----------
@@ -8130,7 +8168,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
         // ---------- v1.5 "What's new": after an update, a small window lists what changed (once per version, on this
         // device). Someone new gets the tour instead. Settings → Account opens it again.
         // Each release: bump APP_VERSION (the footer shows it) and put its list in WHATS_NEW.
-        const APP_VERSION = '1.10.0';
+        const APP_VERSION = '1.10.1';
         const WHATS_NEW = {
             '1.10.0': [
                 { icon: 'fa-bell', t: 'Notifications when anicoop is closed', d: 'Turn them on under Settings → Notifications → On this device. On an iPhone, add anicoop to your Home Screen first.' },
@@ -13039,7 +13077,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
             trailerOf, trailerUrl, trailerExternal, playTrailer, closeTrailer,
 
             recap, recapYear, recapSoon, recapNow, openRecap, recapGo, recapTap, recapShare, recapStats, canShareRecap,
-            homeBusy, homeCont, homeAiring, homeFriends, homeHello, soloReady, moreOpen, toggleMore, moreBadge, fromMore, listMore, listMoreOn,
+            homeBusy, homeFirst, homeWait, homeDo, homeCont, homeAiring, homeFriends, homeHello, soloReady, moreOpen, toggleMore, moreBadge, fromMore, listMore, listMoreOn,
             notifications, notifOpen, unreadCount, bellNotifs, invOpen, invPulse, invCount, toggleInvites, openInviteTitle, openInviter, notifText, openNotification, markAllRead, clearNotifications, systemNotifOn, enableSystemNotifs,
             comments, commentsLoading, commentFilter, commentDraft, commentEp, commentPosting, commentEpisodes, countFor, shownComments, isSpoiler, revealed, setCommentFilter, postComment, deleteComment, epLabel,
             viewUserId, viewedUser, viewedStats, viewedIsFriend, openUser,
