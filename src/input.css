@@ -2689,3 +2689,6 @@ button.lyr-line:hover { color: rgb(var(--c-ink) / .7); }
   .hm-info b { font-size: 17px; }
   .hm-info small { font-size: 14.5px; }
 }
+
+/* v1.10.3 a sideways row is being dragged with the mouse */
+.row-dragging, .row-dragging * { cursor: grabbing !important; -webkit-user-select: none !important; user-select: none !important; }

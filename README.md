@@ -1740,3 +1740,12 @@ No SQL, no Edge Function change.
 
 - **Home → New episodes and Friends** are cards with the title's cover, in a row over the whole width (a list on phones), where
   they were a wide, mostly empty box. When only a few friends did something, up to 4 updates each are shown.
+
+## v1.10.3 — Drag the rows
+
+No SQL, no Edge Function change.
+
+- With a mouse, hold any sideways row (Home, Continue, covers, chips) and drag it; let go while moving and it glides on. Touch
+  screens already scrolled like that. The click after a drag doesn't open the card.
+- **Continue watching / reading / playing**: a quick drag scrolls now. To reorder, hold a card for a moment and then drag it, the
+  same as on a phone.

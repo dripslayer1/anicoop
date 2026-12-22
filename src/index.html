@@ -2020,7 +2020,7 @@
                         <div class="flex items-center gap-3 mb-4">
                             <h2 class="font-display font-semibold text-ink text-xl md:text-2xl">{{ section === 'manga' ? 'Continue reading' : section === 'games' ? 'Continue playing' : section === 'songs' ? 'On repeat' : 'Continue watching' }}<span v-if="row.adult" class="cw-18"><i class="fa-solid fa-fire"></i> 18+</span></h2>
                             <span class="px-2 py-0.5 rounded-md bg-[#3b82f6]/15 text-[#3b82f6] font-mono text-xs font-bold">{{ row.list.length }}</span>
-                            <span v-if="row.list.length > 1" class="hidden md:inline text-[11px] text-mute">drag to reorder</span>
+                            <span v-if="row.list.length > 1" class="hidden md:inline text-[11px] text-mute">hold a card, then drag it to reorder</span>
                             <button v-if="(PREFS.contOrder?.[contKey(row.adult)] || []).length" @click="cwReset(row.adult)" class="ml-auto text-[11px] font-semibold text-sub hover:text-ink" title="Back to the most recently updated first"><i class="fa-solid fa-rotate-left mr-1"></i>Reset order</button>
                         </div>
                         <div class="flex gap-4 overflow-x-auto pb-3 -mx-1 px-1 snap-x">
