@@ -3664,7 +3664,7 @@
                     <button @click="openSettings('notifications')" class="text-sub hover:text-ink" title="Notification settings"><i class="fa-solid fa-gear text-xs"></i></button>
                 </span>
             </div>
-            <button v-if="!systemNotifOn" @click="enableSystemNotifs" class="mx-3 mb-2 w-[calc(100%-1.5rem)] flex items-center gap-2 px-3 py-2 rounded-xl bg-lilac/10 text-lilac text-xs font-semibold"><i class="fa-solid fa-bell"></i> Turn on desktop notifications</button>
+            <button v-if="!push.on && !push.off && (pushCan || !systemNotifOn)" @click="enableSystemNotifs" :disabled="push.busy" class="mx-3 mb-2 w-[calc(100%-1.5rem)] flex items-center gap-2 px-3 py-2 rounded-xl bg-lilac/10 text-lilac text-xs font-semibold"><i class="fa-solid fa-bell"></i> Get messages when anicoop is closed</button>
             <div class="max-h-[60dvh] overflow-y-auto px-2 pb-2">
                 <div v-for="n in bellNotifs" :key="n.id" @click="openNotification(n)" @keydown.enter.self="openNotification(n)" role="button" tabindex="0" class="w-full flex items-start gap-3 p-2.5 rounded-xl text-left hover:bg-overlay transition-colors cursor-pointer" :class="{ 'bg-lilac/[.06]': !n.read }">
                     <user-avatar v-if="n.actor_id" :user="personOf(n.actor_id)" :size="34"></user-avatar>
@@ -4492,11 +4492,24 @@
                             <!-- NOTIFICATIONS -->
                             <template v-if="settingsTab === 'notifications'">
                                 <div><p class="kicker">// what pings you</p><h3 class="mt-1 font-display font-bold text-ink text-2xl">Notifications</h3></div>
-                                <div class="set-block flex flex-wrap items-center justify-between gap-3">
-                                    <div><p class="set-title">Desktop / phone pop-ups</p><p class="set-hint">Show a system notification when anicoop is in the background.</p></div>
-                                    <button v-if="!systemNotifOn" @click="enableSystemNotifs" class="btn-primary !py-2.5 !text-xs"><i class="fa-solid fa-bell"></i> Turn on</button>
-                                    <span v-else class="text-xs font-semibold text-[#22c55e]"><i class="fa-solid fa-circle-check mr-1"></i>On</span>
+                                <div class="set-block">
+                                    <div class="flex items-center justify-between gap-4">
+                                        <div class="min-w-0"><p class="set-title">On this device</p><p class="set-hint">{{ pushCan ? 'Get a notification here, also when anicoop is closed.' : 'Get a notification here while anicoop is open in the background.' }}</p></div>
+                                        <button v-if="!push.homeFirst" @click="(push.on || (systemNotifOn && !pushCan && !push.off)) ? disablePush() : enableSystemNotifs()" :disabled="push.busy" class="switch shrink-0" :class="{ on: push.on || (systemNotifOn && !pushCan && !push.off), 'opacity-50': push.busy }" role="switch" :aria-checked="push.on || (systemNotifOn && !pushCan && !push.off)" aria-label="Notifications on this device"></button>
+                                    </div>
+                                    <p v-if="push.homeFirst" class="push-tip"><i class="fa-solid fa-arrow-up-from-bracket"></i><span>On an iPhone or iPad this works from the Home Screen: in Safari tap Share, then “Add to Home Screen”. Open anicoop from there and turn this on.</span></p>
+                                    <p v-else-if="pushCan && systemNotifOn && !push.on && !push.off" class="push-tip"><i class="fa-solid fa-circle-info"></i><span>Right now you only get them while anicoop is open in the background. Turn this on to get them when it’s closed too.</span></p>
+                                    <button v-if="push.on" @click="testPush" :disabled="push.busy" class="btn-ghost !py-1.5 !px-3 !text-[11px] mt-3"><i class="fa-solid fa-paper-plane"></i> Send a test</button>
+                                    <p class="kicker mt-5">// which ones</p>
+                                    <p class="set-hint">Only the important ones start on. This is for all your devices, and the bell in anicoop still shows everything.</p>
+                                    <div class="divide-y divide-line mt-1">
+                                        <div v-for="k in PUSH_KINDS" :key="k.key" class="flex items-center justify-between gap-4 py-3">
+                                            <div class="min-w-0"><p class="text-sm text-ink">{{ k.label }}</p><p v-if="k.hint" class="text-[11px] text-mute mt-0.5">{{ k.hint }}</p></div>
+                                            <button @click="togglePushKind(k)" class="switch shrink-0" :class="{ on: pushWants(k) }" role="switch" :aria-checked="pushWants(k)" :aria-label="k.label"></button>
+                                        </div>
+                                    </div>
                                 </div>
+                                <div class="pt-2"><p class="set-title">In the bell</p><p class="set-hint">What anicoop tells you about at all. Something you turn off here never reaches your devices either.</p></div>
                                 <label class="set-block flex items-center justify-between gap-4 cursor-pointer">
                                     <span><span class="set-title block">Sound for new messages</span><span class="set-hint block">A short chime with the message pop-up in the corner.</span></span>
                                     <span class="flex items-center gap-2 shrink-0">

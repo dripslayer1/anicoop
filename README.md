@@ -1706,3 +1706,21 @@ No SQL, no Edge Function change.
   titles never count. A show marked Completed in one go counts as finished but adds no episodes. With "log my activity"
   turned off in Settings there's nothing to count.
 - The picture is drawn in the browser and isn't uploaded anywhere.
+
+## v1.10.0 — Notifications when anicoop is closed
+
+One-time setup:
+
+1. Supabase → **SQL Editor** → paste `supabase/v1.10.0-push.sql` → **Run**.
+2. Supabase → **Edge Functions** → **Deploy a new function** → **Via Editor**. Name it exactly `push`, paste
+   `supabase/functions/push/index.ts` and deploy. Then turn **Verify JWT** *off* for this one function (the database calls it).
+   No secrets: it makes its own keys the first time and keeps them in `push_state`, which nobody can read through the site.
+
+- **Settings → Notifications → On this device** turns it on for one phone or browser, with "Send a test". On an iPhone or
+  iPad it only works when anicoop was added to the Home Screen (Apple's rule).
+- **Which ones** is a switch per kind (`PUSH_KINDS`). Only messages and friend requests / invites start on; the defaults are in
+  `push_wanted()` too. The pop-ups while anicoop is open in the background follow the same switches now.
+- **New episodes**: the database looks every 15 minutes (`pg_cron`) for followed anime whose next episode is due, only for people
+  who switched that on, and moves the saved spot in `media_follows` along so the app doesn't tell you twice.
+- Every notification is sent once, only while it's new and unread. Names of 18+ titles are left out.
+- Signing out stops them on that device.

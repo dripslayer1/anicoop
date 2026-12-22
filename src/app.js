@@ -2955,6 +2955,7 @@ createApp({
             pullParties(false);   // v1.6 titles your friends moved on while you were away
             fixStrandedOnce();   // v2.8 (after your settings, so it runs once)
             fetchNotifications();   // after friends + parties: most of the people in it are known by then
+            openPushedAtStart(); checkPush(); clearTray();   // v1.10.0
             movePicsToStorage().catch(() => {});   // v1.5
             maybeStartTour();
             finishSteamSignIn().then(() => loadSteamLib()).then(() => setTimeout(syncSteamHours, 5000));   // v1.3 · v1.5 daily hours
@@ -3022,6 +3023,7 @@ createApp({
             }
         };
         const signOut = async () => {
+            if (pushSaved() === uid()) await pushStop();   // v1.10.0 your messages don't keep coming to a device you signed out of (sign in again and they do)
             await sb.auth.signOut();
             // v1.5 what belongs to your account doesn't stay behind in this browser for the next person who signs in here
             // (your linked Steam account, saved GIFs, the tour, an open "how many episodes?" question)
@@ -4200,12 +4202,117 @@ createApp({
             } catch {}
         };
         document.addEventListener('pointerdown', () => { try { if (!chimeCtx) chimeCtx = new (window.AudioContext || window.webkitAudioContext)(); else if (chimeCtx.state === 'suspended') chimeCtx.resume().catch(() => {}); } catch {} }, { passive: true });
-        const enableSystemNotifs = async () => {
-            if (typeof Notification === 'undefined') { showToast('This browser does not support notifications', 'error'); return; }
-            const p = await Notification.requestPermission();
-            systemNotifOn.value = p === 'granted';
-            showToast(p === 'granted' ? 'Desktop notifications on' : 'Notifications were blocked', p === 'granted' ? 'success' : 'error');
+        // ---------- v1.10.0 notifications on this device, also when anicoop is closed ----------
+        // The database tells the "push" Edge Function about a new notification, and that sends it to your devices.
+        // Which kinds: your choice, saved with the other notification settings. Only messages and invites start on
+        // (keep the defaults the same as push_wanted() in supabase/v1.10.0-push.sql).
+        const PUSH_KINDS = [
+            { key: 'push_messages', on: true, label: 'Messages', hint: 'chats, group chats and message requests', kinds: ['message', 'message_request', 'group_message'] },
+            { key: 'push_invites', on: true, label: 'Friend requests and invites', hint: 'watch or play together, watch buddy', kinds: ['follow', 'buddy_request', 'party_invite'] },
+            { key: 'push_episodes', label: 'New episodes', hint: 'only titles you turned alerts on for', kinds: ['media_episode'] },
+            { key: 'push_replies', label: 'Replies and @ mentions', kinds: ['comment_reply', 'comment_mention', 'activity_reply', 'activity_mention', 'best_answer', 'feedback_comment'] },
+            { key: 'push_friends', label: 'Friends joining in', hint: 'accepted a request, watching with you now, added you to a playlist', kinds: ['friend_accept', 'buddy_accept', 'party_joined', 'party_dropped', 'playlist_added', 'squad_added', 'squad_entry'] },
+            { key: 'push_posts', label: 'Friends’ posts, polls and comments', kinds: ['friend_post', 'friend_poll', 'friend_question', 'friend_tierlist', 'friend_debate', 'comment', 'poll_ended', 'feedback_new'] },
+            { key: 'push_likes', label: 'Likes', kinds: ['activity_like', 'reply_like', 'comment_like'] },
+            { key: 'push_titles', label: 'Changes to titles on your lists', hint: 'and games that are free right now', kinds: ['media_related', 'media_changed', 'media_removed'] },
+        ];
+        const pushWants = (k) => notifPrefs[k.key] ?? !!k.on;
+        const togglePushKind = (k) => { notifPrefs[k.key] = !pushWants(k); };
+        const PUSH_KEY = 'anicoop_push';   // on this device: whose notifications come here, or 'off'
+        const pushSaved = () => { try { return localStorage.getItem(PUSH_KEY); } catch { return null; } };
+        const savePush = (v) => { try { v ? localStorage.setItem(PUSH_KEY, v) : localStorage.removeItem(PUSH_KEY); } catch {} };
+        const pushCan = 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined';
+        const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const push = reactive({ on: false, busy: false, off: pushSaved() === 'off', homeFirst: !pushCan && isApple });   // homeFirst: an iPhone only allows it from the Home Screen
+        const pushDb = async (fn, args) => { const { error } = await sb.rpc(fn, args); if (error) throw new Error(/push_|schema cache/.test(error.message) ? 'NOT_READY' : error.message); };
+        const pushReg = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('Reload the page and try again')), 8000))]);
+        const pushSave = async (sub) => { const j = sub.toJSON(); await pushDb('push_subscribe', { ep: j.endpoint, key: j.keys.p256dh, secret: j.keys.auth }); };
+        const pushSubscribe = async (reg) => {
+            const r = await fetch(SUPABASE_URL + '/functions/v1/push', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY }, body: '{"key":true}' });
+            const key = r.ok ? (await r.json()).key : null;
+            if (!key) throw new Error('NOT_READY');
+            const opts = { userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/') + '='), c => c.charCodeAt(0)) };
+            return reg.pushManager.subscribe(opts).catch(async (err) => {   // (still signed up with an older key: once more from scratch)
+                const old = await reg.pushManager.getSubscription(); if (!old) throw err;
+                await old.unsubscribe(); return reg.pushManager.subscribe(opts);
+            });
         };
+        const enableSystemNotifs = async () => {
+            if (push.busy) return;
+            if (push.homeFirst) { openSettings('notifications'); return; }
+            if (typeof Notification === 'undefined') { showToast('This browser does not support notifications', 'error'); return; }
+            push.busy = true;
+            try {
+                const p = await Notification.requestPermission();
+                systemNotifOn.value = p === 'granted';
+                if (p !== 'granted') { showToast(p === 'denied' ? 'Notifications are blocked: allow them for this site in your browser’s settings' : 'Notifications weren’t allowed', 'error'); return; }
+                push.off = false; savePush(null);
+                if (!pushCan) { showToast('Notifications on, while anicoop is open'); return; }
+                const me = uid(), sub = await pushSubscribe(await pushReg());
+                await pushSave(sub);
+                if (uid() !== me) return;
+                savePush(me); push.on = true;
+                showToast('Notifications on for this device');
+            } catch (err) {
+                console.warn('push:', err.message);
+                showToast(err.message === 'NOT_READY' ? 'On while anicoop is open. Notifications when it’s closed aren’t set up on the server yet.' : 'On while anicoop is open, but not when it’s closed: ' + err.message, 'error');
+            } finally { push.busy = false; }
+        };
+        // this device stops getting them (the database first: that also works when the browser half fails)
+        const pushStop = async () => {
+            push.on = false;
+            if (!pushCan) return;
+            const reg = await navigator.serviceWorker.getRegistration().catch(() => null), sub = await reg?.pushManager.getSubscription().catch(() => null);
+            if (!sub) return;
+            await Promise.race([sb.rpc('push_unsubscribe', { ep: sub.endpoint }).then(() => {}, () => {}), new Promise(r => setTimeout(r, 4000))]);
+            await sub.unsubscribe().catch(() => {});
+        };
+        const disablePush = async () => {
+            if (push.busy) return;
+            push.busy = true; push.off = true; savePush('off');
+            try { await pushStop(); showToast('Notifications off on this device'); } finally { push.busy = false; }
+        };
+        // on every open: still signed up? (browsers sometimes drop it). Someone else's on this browser → stop theirs.
+        const checkPush = async () => {
+            const me = uid(), whose = pushSaved(); push.on = false; push.off = whose === 'off';
+            if (!me || !pushCan || !whose || whose === 'off') return;
+            if (whose !== me) { savePush(null); await pushStop(); return; }
+            if (Notification.permission !== 'granted') { savePush(null); return; }
+            try {
+                const reg = await pushReg(), sub = await reg.pushManager.getSubscription() || await pushSubscribe(reg);
+                if (uid() !== me || pushSaved() !== me) return;
+                await pushSave(sub);
+                if (uid() !== me || pushSaved() !== me) { await pushStop(); return; }   // switched off (or signed out) in the meantime
+                push.on = true;
+            } catch (err) { console.warn('push:', err.message); }
+        };
+        const testPush = async () => {
+            if (push.busy) return; push.busy = true;
+            try {
+                const { data, error } = await sb.functions.invoke('push', { body: { test: true } });
+                if (error) showToast(error.context?.status === 429 ? 'Wait a few seconds and try again' : 'Could not send the test', 'error');
+                else showToast(data.sent ? `Sent to ${data.sent} ${data.sent === 1 ? 'device' : 'devices'}` : 'It didn’t reach any device: turn notifications off and on again', data.sent ? 'success' : 'error');
+            } finally { push.busy = false; }
+        };
+        // you tapped a notification: go to what it's about
+        const openPushed = async (id) => {
+            if (!Number.isSafeInteger(id) || id <= 0 || !uid()) return;
+            const { data } = await sb.from('notifications').select('*').eq('id', id).maybeSingle();
+            if (!data) return;
+            await ensureProfiles([data.actor_id]);
+            if (data.group_id && !groups.value.length) await fetchGroups();
+            openNotification(notifications.value.find(n => n.id === data.id) || data);
+        };
+        let pushedId = 0;   // the app was opened by tapping one: ?n=123
+        try {
+            const u = new URL(location.href);
+            if (u.searchParams.has('n')) { pushedId = Number(u.searchParams.get('n')) || 0; u.searchParams.delete('n'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
+        } catch {}
+        const openPushedAtStart = () => { const id = pushedId; pushedId = 0; if (id) openPushed(id); };
+        if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'open-notification') openPushed(Number(e.data.id)); });
+        // you're looking at anicoop now: what's still on the lock screen / in the tray is in the bell too
+        const clearTray = () => { if (!document.hidden) navigator.serviceWorker?.getRegistration().then(r => r?.getNotifications?.()).then(l => (l || []).forEach(x => x.close())).catch(() => {}); };
+        document.addEventListener('visibilitychange', clearTray);
         const onNewNotification = async (n) => {
             if (!n) return;
             await ensureProfiles([n.actor_id]);
@@ -4222,7 +4329,8 @@ createApp({
             if (n.kind === 'playlist_added') fetchPlaylists();
             if (n.kind === 'follow' || n.kind === 'friend_accept') { await fetchFriends(); fetchFriendEntries(); }
             if (n.kind?.startsWith('buddy_')) { fetchBuddies(); if (n.kind === 'buddy_accept') fetchSolo(); }
-            if (systemNotifOn.value && document.hidden) {
+            // (v1.10.0 the same choices as for a closed app. With that on, it's already on its way to this device)
+            if (systemNotifOn.value && document.hidden && !push.on && !push.off && PUSH_KINDS.some(k => k.kinds.includes(n.kind) && pushWants(k))) {
                 const opts = { body: notifQuote(n) || '', icon: 'icons/icon-192.png', tag: 'anicoop-' + n.id };
                 navigator.serviceWorker?.ready.then(r => r.showNotification('anicoop — ' + text, opts)).catch(() => { try { new Notification('anicoop — ' + text, opts); } catch {} });
             }
@@ -8022,8 +8130,12 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
         // ---------- v1.5 "What's new": after an update, a small window lists what changed (once per version, on this
         // device). Someone new gets the tour instead. Settings → Account opens it again.
         // Each release: bump APP_VERSION (the footer shows it) and put its list in WHATS_NEW.
-        const APP_VERSION = '1.9.1';
+        const APP_VERSION = '1.10.0';
         const WHATS_NEW = {
+            '1.10.0': [
+                { icon: 'fa-bell', t: 'Notifications when anicoop is closed', d: 'Turn them on under Settings → Notifications → On this device. On an iPhone, add anicoop to your Home Screen first.' },
+                { icon: 'fa-sliders', t: 'You pick which ones', d: 'Only messages, friend requests and invites start on. New episodes, replies, likes and the rest are off until you switch them on.' },
+            ],
             '1.9.1': [
                 { icon: 'fa-gift', t: 'Your year', d: 'Everything you watched, read, played and lifted this year as a little story, with a picture at the end to save or share. It’s on Home in December and January, and always on your profile.' },
             ],
@@ -12960,7 +13072,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
             picker, openPicker, choosePick, addOption, removeOption, canPost, submitComposer, pollInfo, votePoll, isActSpoiler, revealedActs, repliesSorted, markBest, lightbox, playVideoLink,
             // v4
             PREFS, SCORE_FORMATS, THEME_ACCENTS, LIST_ORDERS, formatScore, formatAvg, epBadge, posterGrid, altTitleOf,
-            settingsOpen, settingsTab, SETTINGS_TABS, openSettings, notifOn, toggleNotif, NOTIF_GROUPS,
+            settingsOpen, settingsTab, SETTINGS_TABS, openSettings, push, pushCan, PUSH_KINDS, pushWants, togglePushKind, disablePush, testPush, notifOn, toggleNotif, NOTIF_GROUPS,
             account, saveUsername, saveEmail, savePassword, customAccent, setAccent,
             PRIVACY_TYPES, privacy, setPrivacyMode, togglePrivacyFriend, resetScores, profileDirty, changeBanner, cropVW, cropVH,
             importState, importProgress, importMal, importAniList,
