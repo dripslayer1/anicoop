@@ -1756,3 +1756,10 @@ No SQL, no Edge Function change.
 
 - **Home**: New episodes and Friends share one row (`homeRow`), so a new episode no longer adds a mostly empty row and pushes the
   rest of the page up. On wide monitors the left side is wider.
+
+## v1.10.5 — Home lines up
+
+No SQL, no Edge Function change.
+
+- **Home on a computer**: the cards under New episodes and Friends all have the same height (a tall cover used to stretch its card)
+  and are a bit smaller, the sections are bigger, and the posters on the right start level with the Continue cards.
