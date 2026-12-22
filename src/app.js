@@ -8185,7 +8185,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
         // ---------- v1.5 "What's new": after an update, a small window lists what changed (once per version, on this
         // device). Someone new gets the tour instead. Settings → Account opens it again.
         // Each release: bump APP_VERSION (the footer shows it) and put its list in WHATS_NEW.
-        const APP_VERSION = '1.10.7';
+        const APP_VERSION = '1.10.8';
         const WHATS_NEW = {
             '1.10.0': [
                 { icon: 'fa-bell', t: 'Notifications when anicoop is closed', d: 'Turn them on under Settings → Notifications → On this device. On an iPhone, add anicoop to your Home Screen first.' },
@@ -13141,15 +13141,25 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
         };
     }
 }).directive('fade', {
-    // v1.10.7 a sideways row fades out at an end that has more behind it (.hm-row in input.css: --l / --r go from 0 to 1)
+    // v1.10.7 a sideways row fades out at an end that has more behind it (.hm-row in input.css: --l / --r go from 0 to 1). The
+    // section around it gets them too, for its arrows
     mounted(el) {
-        const set = () => { const x = el.scrollLeft, max = el.scrollWidth - el.clientWidth, part = (n) => Math.max(0, Math.min(1, n / 32)).toFixed(2); el.style.setProperty('--l', part(x - 1)); el.style.setProperty('--r', part(max - x - 4)); };
+        const set = () => { const x = el.scrollLeft, max = el.scrollWidth - el.clientWidth, part = (n) => Math.max(0, Math.min(1, n / 32)).toFixed(2); for (const e of [el, el.parentElement]) { e?.style.setProperty('--l', part(x - 1)); e?.style.setProperty('--r', part(max - x - 4)); } el.parentElement?.toggleAttribute('data-more', max > 8); };
         el._fade = set; set();
         el.addEventListener('scroll', set, { passive: true });
         el._fadeSize = new ResizeObserver(set); el._fadeSize.observe(el);
     },
     updated(el) { el._fade(); },
     unmounted(el) { el._fadeSize.disconnect(); }
+}).component('row-arrows', {
+    // v1.10.8 the two arrows next to a row's title (instead of a scroll bar)
+    setup: () => ({ go: (e, way) => {
+        const row = e.currentTarget.closest('section')?.querySelector('.hm-row'), card = row?.children[0]?.offsetWidth;
+        if (!card) return;
+        const step = card + (parseFloat(getComputedStyle(row).columnGap) || 0);
+        row.scrollBy({ left: way * step * Math.max(1, Math.floor(row.clientWidth / step)), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    } }),
+    template: '<span class="hm-arrows"><button type="button" class="is-l" aria-label="Back" @click.stop="go($event, -1)"><i class="fa-solid fa-chevron-left"></i></button><button type="button" class="is-r" aria-label="More" @click.stop="go($event, 1)"><i class="fa-solid fa-chevron-right"></i></button></span>'
 }).component('gym-section', typeof GymSection !== 'undefined' ? GymSection : { template: '<p class="p-8 text-sub">The gym didn’t load: reload the page.</p>' }).component('quick-add', QuickAdd).component('track-row', TrackRow).component('poster-card', PosterCard).component('user-avatar', UserAvatar).component('score-input', ScoreInput).directive('infinite', InfiniteScroll).directive('dock-height', DockHeight).directive('drag-fab', DragFab).directive('focus-select', { mounted: (el) => setTimeout(() => { el.focus(); el.select?.(); }, 60) }).mount('#app');
 
 // v1.10.3 with a mouse: hold any sideways row (cards, covers, chips) and drag it, like a swipe on a phone. Touch screens

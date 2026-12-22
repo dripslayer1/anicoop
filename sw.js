@@ -1,7 +1,7 @@
 /* anicoop service worker — makes the app installable, fast to open and usable offline.
    REL is set by tools/build.mjs (from APP_VERSION in src/app.js), together with the ?v= of app.css / app.js in
    index.html, so everyone gets the update automatically. */
-const REL = '1.10.7';
+const REL = '1.10.8';
 const VERSION = 'anicoop-v' + REL;
 // v1.8.5 covers, Vue, fonts and icons don't change with a release: they're kept (every update used to throw them away
 // and download them all again)

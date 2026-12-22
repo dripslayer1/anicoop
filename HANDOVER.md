@@ -35,11 +35,11 @@ tags (see §3, v1.6). v1.5 was the "full deep check" release.
   Function change.** Check whether it was merged before starting the next change.
 
 **Versioning:** each release bumps three places:
-- `sw.js`: `const REL = '1.10.7'` (since v1.5 VERSION is built from it and the service worker precaches `app.css?v=REL` /
+- `sw.js`: `const REL = '1.10.8'` (since v1.5 VERSION is built from it and the service worker precaches `app.css?v=REL` /
   `app.js?v=REL` and serves them cache-first, so **REL must equal the `?v=` in index.html**; always use a tag never used
   before)
 - `index.html`: both `?v=` cache-busters (app.css, app.js)
-- `app.js`: `const APP_VERSION = '1.10.7'` (the footer shows it: `v{{ APP_VERSION }}`) and a `WHATS_NEW['<version>']` list of
+- `app.js`: `const APP_VERSION = '1.10.8'` (the footer shows it: `v{{ APP_VERSION }}`) and a `WHATS_NEW['<version>']` list of
   what changed (icon, title, one plain sentence each) — the "What's new" window shows it once per version per device
 - `README.md`: a new `## v9.x — …` section at the bottom, written in plain language for the owner, with an **Update:** line saying whether SQL or an Edge Function redeploy is needed.
 
@@ -515,6 +515,7 @@ These are cumulative; the README has one section per version.
 - **v1.10.5**: Home sizes on computers are at the end of `src/input.css`; `.hm-stage`'s top margin = the height of the greeting + name + "Continue" above the first card, so change it along with those.
 - **v1.10.6**: Home grid: `homeRow.half` → `--half` (columns in the left half; Continue cards use it for their width), `heroWide`/`heroLine` = the posters' layout (4 in a row from 1600 px, else the zigzag). Drag with the mouse (end of `src/app.js`) also scrolls up/down: nearest list that scrolls, else the page; stops at `position: fixed` windows. `anicoop_home_acts:<uid>` = friends' activity (+ their profiles) the next open starts with, removed on sign-out. Something with its own drag must `preventDefault()` its pointerdown.
 - **v1.10.7**: Home's three rows are all `.hm-row` + `.hm-card`, width `--w` (one block at the end of `src/input.css`, which replaces the Home styles of v1.10.2–v1.10.6; `homeRow`, `heroWide`, `heroLine`, `.hm-tile` are gone). `v-fade` sets `--l`/`--r` for the fading ends. `homeAirN` = cards of room for New episodes next to Friends.
+- **v1.10.8**: `<row-arrows>` in a row's `h2` (its section must hold the `v-fade` row directly: that sets `data-more` and `--l`/`--r` on the section).
 
 **Next steps**
 0. **When the owner reports back on v10.0,** check: MyAnimeList connect + a change showing up on MAL (the "Last sync
