@@ -157,7 +157,7 @@
                         <p class="kicker intro-el i-rise" style="--d:0">// {{ homeHello.toLowerCase() }}</p>
                         <h1 class="hm-name intro-el i-rise" style="--d:1">{{ currentProfile?.username || 'anicoop' }}</h1>
                         <section v-if="homeCont.length || !(soloReady || homeFirst.length)" class="mt-6 intro-el i-rise" style="--d:2">
-                            <h2 class="hm-h">Continue</h2>
+                            <h2 class="hm-h">Continue<row-arrows></row-arrows></h2>
                             <div class="hm-row" v-fade>
                                 <template v-if="!soloReady && !homeFirst.length"><div v-for="n in 2" :key="n" class="hm-card skeleton"></div></template>
                                 <div v-for="(x, n) in homeCont" :key="x.anime.id" class="hm-card" role="button" tabindex="0" @click.stop="homeDo(continueItem, x)" @keydown.enter.self="homeDo(continueItem, x)" :style="{ '--c': x.sec.color }">
@@ -261,15 +261,12 @@
                         <span class="absolute inset-0 rounded-full orb-ring"></span><span class="w-5 h-5 rounded-full orb-core"></span>
                         <span class="hero-orb-name font-pixel text-lg" :style="{ color: heroColors.c2 }">P2</span>
                     </div>
-                    <div style="left: 24px; bottom: 60px" class="intro-el i-tag absolute z-30 px-3 py-1.5 rounded-md bg-base border border-line2 font-mono text-[10px] font-bold tracking-[.14em] text-ink pointer-events-none">
-                        LINKED • {{ Math.max(2, friendsList.length + 1) }} PLAYERS
-                    </div>
                 </div>
 
                 <!-- v1.9.0 new episodes + friends (v1.10.7 rows like Continue) -->
                 <div v-if="homeBusy && (homeAiring.length || homeFriends.length)" class="hm-panels intro-el i-late">
                     <section v-if="homeAiring.length" class="hm-panel" :class="{ 'is-air': homeFriends.length }" :style="{ '--n': homeAirN }">
-                        <h2 class="hm-h">New episodes</h2>
+                        <h2 class="hm-h">New episodes<row-arrows></row-arrows></h2>
                         <div class="hm-row" v-fade>
                             <button v-for="x in homeAiring" :key="x.key" class="hm-card is-plain" @click.stop="fetchAnimeDetails(x.anime)">
                                 <img :src="x.anime.bannerImage || bigCover(x.anime.coverImage?.large)" loading="lazy" decoding="async" alt="">
@@ -283,7 +280,7 @@
                         </div>
                     </section>
                     <section v-if="homeFriends.length" class="hm-panel">
-                        <h2 class="hm-h">Friends</h2>
+                        <h2 class="hm-h">Friends<row-arrows></row-arrows></h2>
                         <div class="hm-row" v-fade>
                             <button v-for="a in homeFriends" :key="a.id" class="hm-card is-plain" @click.stop="openActivity(a)">
                                 <img v-if="a.media_cover" :src="bigCover(a.media_cover)" loading="lazy" decoding="async" alt="">

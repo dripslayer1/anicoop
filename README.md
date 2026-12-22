@@ -1784,3 +1784,11 @@ No SQL, no Edge Function change.
   (up to 12 updates from friends). On phones too.
 - In all three rows a piece of the next card stays in sight and fades out, so you can see there's more. At the end nothing fades.
 - The posters on the right are the zigzag from before v1.10.6 again, as tall as the left half, with the old opening animation.
+
+## v1.10.8 — Arrows instead of scroll bars
+
+No SQL, no Edge Function change.
+
+- Home's rows have two small arrows next to their title instead of the grey scroll bar (with a mouse, and only when there's
+  more than fits). Holding and dragging still works.
+- The "LINKED • PLAYERS" box under the posters is gone.

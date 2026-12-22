@@ -160,7 +160,6 @@
 .intro-full .i-trail  { animation: i-trail 1.2s .15s both ease-out; }
 .intro-full .i-link   { animation: i-fade .6s .9s both; }
 .intro-full .i-link path { stroke-dasharray: 6 8; animation: i-draw 1.2s .9s both var(--ease); }
-.intro-full .i-tag    { animation: i-pop .5s 1.3s both var(--ease); }
 .intro-full .i-rise   { animation: i-rise 1.1s both var(--ease); animation-delay: calc(1.35s + var(--d, 0) * 90ms); }
 .intro-full .i-card   { animation: i-card 1.1s both var(--ease); animation-delay: calc(1.5s + var(--d, 0) * 80ms); }
 .intro-full .i-header { animation: i-drop 1s 2.2s both var(--ease); }
@@ -2579,11 +2578,6 @@ button.lyr-line:hover { color: rgb(var(--c-ink) / .7); }
   .list-aside.is-more > .la-sort, .list-aside.is-more > .la-format, .list-aside.is-more > .la-genre, .list-aside.is-more > .la-tools { grid-column: 1 / -1; }
   .list-aside.is-more > .la-tools { display: flex; flex-wrap: wrap; gap: 8px; }
 }
-@media (hover: hover) {   /* (with a mouse the Continue row needs a scrollbar) */
-  .hm-row { scrollbar-width: thin; scrollbar-color: rgb(var(--c-line2)) transparent; padding-bottom: 10px; }
-  .hm-row::-webkit-scrollbar { display: block; height: 6px; }
-  .hm-row::-webkit-scrollbar-thumb { background: rgb(var(--c-line2)); border-radius: 9px; }
-}
 @media (min-width: 1024px) {
   .hm-card { flex-basis: 320px; height: 140px; }
   .hm-world { padding: 14px; }
@@ -2689,7 +2683,6 @@ button.lyr-line:hover { color: rgb(var(--c-ink) / .7); }
      greeting + name */
   .is-busy .hm-stage { align-self: stretch; height: auto; min-height: 500px; margin-top: calc(clamp(28px, 3.4vw, 46px) * 1.1 + 52px); }
   .is-busy .hero-slot { width: auto; height: 45.5%; aspect-ratio: 2 / 3; margin: 0; translate: -50% -50%; }
-  .is-busy .hm-stage .i-tag { bottom: 26px !important; }   /* (under the poster, not on it) */
 }
 @media (min-width: 1280px) {   /* two equal halves. --half = one of them (the page has 112px on both sides), --in = whole cards in it, --see = with the piece of the next one */
   .home-main.is-busy { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 14px; row-gap: 32px; --half: calc((100vw - 252px) / 2); --in: 1; --see: 1.5; --w: calc((var(--half) - var(--gap) * var(--in)) / var(--see)); }
@@ -2713,3 +2706,15 @@ button.lyr-line:hover { color: rgb(var(--c-ink) / .7); }
 }
 /* the bottom row comes in with the rest, not after the long opening animation */
 .intro-full .hm-panels.i-late { animation-delay: 1.7s; }
+
+/* v1.10.8 the arrows of a row (with a mouse; a finger swipes). Only there when the row scrolls, dim at an end */
+.hm-arrows { display: none; }
+@media (hover: hover) {
+  [data-more] > .hm-h { display: flex; align-items: center; }
+  [data-more] > .hm-h .hm-arrows { display: inline-flex; gap: 6px; margin: -4px 0 -4px auto; }
+}
+.hm-arrows button { width: 30px; height: 30px; border-radius: 999px; display: grid; place-items: center; font-size: 11px; color: rgb(var(--c-ink)); background: rgb(var(--c-ink) / .07); transition: background .2s, color .2s, opacity .2s, transform .15s; }
+.hm-arrows .is-l { opacity: calc(.3 + .7 * var(--l, 0)); }
+.hm-arrows .is-r { opacity: calc(.3 + .7 * var(--r, 0)); }
+.hm-arrows button:hover { background: rgb(var(--c-volt)); color: rgb(var(--c-onvolt)); }
+.hm-arrows button:active { transform: scale(.9); }
