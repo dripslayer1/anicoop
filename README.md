@@ -1724,3 +1724,12 @@ One-time setup:
   who switched that on, and moves the saved spot in `media_follows` along so the app doesn't tell you twice.
 - Every notification is sent once, only while it's new and unread. Names of 18+ titles are left out.
 - Signing out stops them on that device.
+
+## v1.10.1 — Home opens right away
+
+No SQL, no Edge Function change.
+
+- **Home → Continue** waited for your whole list. Now it shows what this device had last time right away (`homeFirst`), then a
+  small request brings only what you're in the middle of, and the whole list takes over when it's there. +1 and Continue wait
+  for that list, so an older saved count is never written back.
+- Lists over 1000 titles download in parallel blocks (`selectAll`).
