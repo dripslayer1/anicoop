@@ -6782,26 +6782,21 @@ createApp({
             const acts = homeFriends.value, who = Object.fromEntries(acts.map(a => [a.user_id, profileById.value.get(a.user_id)]).filter(x => x[1]));
             try { localStorage.setItem(HOME_ACTS_KEY + uid(), JSON.stringify({ acts, who })); } catch {}
         };
-        // (at most 2 per friend, so one busy evening doesn't fill it, more when only a few friends did something; "hide my activity" counts here too)
+        // (at most 2 per friend, so one busy evening doesn't fill it, more when only a few friends did something: about 10 in all; "hide my activity" counts here too)
         const homeFriends = computed(() => {
             const n = {};
             const ok = homeActs.value.filter(a => a.media_title && !(a.extra?.adult || adultIds[a.media_id] === true) && activityOk(a) && (songsOn.value || a.media_type !== 'SONG') && !homePerson(a.user_id).decor?.hideActivity);
-            const max = Math.max(2, 5 - new Set(ok.map(a => a.user_id)).size);
-            return ok.filter(a => (n[a.user_id] = (n[a.user_id] || 0) + 1) <= max).slice(0, 10);
+            const max = Math.max(2, Math.ceil(10 / new Set(ok.map(a => a.user_id)).size));
+            return ok.filter(a => (n[a.user_id] = (n[a.user_id] || 0) + 1) <= max).slice(0, 12);
         });
-        // v1.10.4 both in one row, however many there are: the page keeps its height when a new episode shows up. All cards are
-        // equally wide; friends fill what the episodes leave free (at least half), more episodes than fit scroll sideways.
+        // v1.10.7 New episodes and Friends are rows like Continue (same cards, they scroll sideways). Next to each other on a
+        // computer: this many cards of room for the episodes, the friends get the rest
         const homeSize = reactive({ w: window.innerWidth });
         window.addEventListener('resize', () => { homeSize.w = window.innerWidth; });
-        const homeRow = computed(() => {
-            const air = homeAiring.value.length, fr = homeFriends.value.length, w = homeSize.w;
-            if (w < 900) return { air, fr: Math.min(6, fr), all: 1, half: 1 };   // (phones: a list)
-            // v1.10.6 from 1280 px the page is one grid: 4 columns (6 on wide monitors), your things over the left half of them
-            // and the posters over the right half
-            const cols = w >= 2240 ? 6 : w >= 1280 ? 4 : Math.max(2, Math.floor((w - 98) / 294));
-            const a = Math.min(air, cols - Math.min(fr, Math.floor(cols / 2))), f = Math.min(fr, cols - a);
-            return { air: a, fr: f, all: a + f, half: cols / 2 };
-        });
+        const homeAirN = computed(() => Math.min(homeAiring.value.length, homeSize.w >= 1600 ? 2 : 1));
+        // what a friend did, for a card that already shows the title ("Watched episode 4 of …" → "Watched episode 4")
+        const homeDid = (a) => activityVerb(a).replace(/,? (of|from|including)$/, '');
+        const bigCover = (url) => String(url || '').replace('/cover/medium/', '/cover/large/');   // (AniList's "large" is 230 px wide)
         watch(() => currentAppView.value === 'home' && friendsList.value.map(f => f.id).join(), (v) => { if (v) { homeNow.value = Date.now(); loadHomeActs(); } }, { immediate: true });
         // Home with your things on it, or (nothing going on yet) the welcome page. Remembered, so the right one shows while
         // your lists load.
@@ -7000,14 +6995,9 @@ createApp({
             quickSolo(p.anime, status);
         };
         // Home: the line from P1 to P2 is a smooth curve through the 4 cards (Catmull-Rom → Bézier, in the 560×600 stage)
-        // v1.10.6 on a wide Home with your things on it the 4 cards stand next to each other, up and down in turn, and fill the
-        // right half (sizes: .hm-stage.is-wide in input.css)
-        const heroWide = computed(() => homeBusy.value && homeSize.w >= 1600);
-        const heroLine = computed(() => heroWide.value ? { a: [34, 545], b: [526, 55], pts: [[73, 200], [211, 400], [349, 200], [487, 400]] }
-            : { a: [40, 40], b: [496, 568], pts: [[158, 128], [398, 238], [168, 368], [382, 470]] });
-        const heroOrb = (p) => ({ left: p[0] / 5.6 + '%', top: p[1] / 6 + '%' });
-        const heroPath = computed(() => {
-            const { a: HERO_A, b: HERO_B, pts: HERO_POINTS } = heroLine.value;
+        const HERO_A = [40, 40], HERO_B = [496, 568];
+        const HERO_POINTS = [[158, 128], [398, 238], [168, 368], [382, 470]];
+        const heroPath = (() => {
             // each hop is a soft S (flat at both ends, like a cable between two nodes), so every bend shows in the gaps
             const p = [HERO_A, ...HERO_POINTS, HERO_B];
             let d = `M${HERO_A[0]} ${HERO_A[1]}`;
@@ -7016,14 +7006,13 @@ createApp({
                 d += ` C ${Math.round(a[0] + k)} ${a[1]}, ${Math.round(b[0] - k)} ${b[1]}, ${b[0]} ${b[1]}`;
             }
             return d;
-        });
+        })();
         const heroPosters = computed(() => {
             // 4 cards standing along the curved line (same curve as the SVG path: M40 40 C 220 150, 330 440, 520 560 in a
             // 560×600 box), each tilted in 3D and layered over the line. x/y are the card centres in % of the stage.
             // evenly spaced and symmetric between the P1 orb (40,40) and the P2 orb (~496,568), so the group sits in the middle
             // the cards snake left–right down the stage (an S-curve from P1 to P2), each leaning with the curve
-            const wide = heroWide.value;
-            const layout = heroLine.value.pts.map(([x, y], n) => ({ x: x / 560 * 100, y: y / 600 * 100, down: n % 2 === 1, r: (wide ? [-2, 2, -2, 2] : [-5, 4, -4, 5])[n], ry: (wide ? [-9, 9, -9, 9] : [-20, 14, -18, 16])[n], z: n + 1 }));
+            const layout = HERO_POINTS.map(([x, y], n) => ({ x: x / 560 * 100, y: y / 600 * 100, r: [-5, 4, -4, 5][n], ry: [-20, 14, -18, 16][n], z: n + 1 }));
             const fallback = ['linear-gradient(135deg,#6D28D9,#EC4899)', 'linear-gradient(135deg,#0EA5E9,#1E3A8A)', 'linear-gradient(135deg,#84CC16,#14532D)', 'linear-gradient(135deg,#F97316,#7C2D12)'];
             return layout.map((l, n) => {
                 const a = heroPool.value[n];
@@ -8196,7 +8185,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
         // ---------- v1.5 "What's new": after an update, a small window lists what changed (once per version, on this
         // device). Someone new gets the tour instead. Settings → Account opens it again.
         // Each release: bump APP_VERSION (the footer shows it) and put its list in WHATS_NEW.
-        const APP_VERSION = '1.10.6';
+        const APP_VERSION = '1.10.7';
         const WHATS_NEW = {
             '1.10.0': [
                 { icon: 'fa-bell', t: 'Notifications when anicoop is closed', d: 'Turn them on under Settings → Notifications → On this device. On an iPhone, add anicoop to your Home Screen first.' },
@@ -13082,7 +13071,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
             FAV_SECTIONS, favTab, favsIn, favSectionOf, openFavChar, activityOpen, toggleMyActivity, openViewedActivity, setActivityHidden, activityLine, openActivity, checkGames,
             STATUS_ORDER, statusPick, MAX_REPEATS, lilBro, setFormStatus, repeatNow, STATUS_LABELS, STATUS_SHORT, STATUS_COLORS, UNIT, ACCENTS, tabs,
             authReady, currentUser, currentProfile, isSignUp, authLoading, authForm, handleAuth, signOut,
-            introMode, skipIntro, warmSection, ROLE_PERMS, ROLE_ICONS, AWARD_ICONS, ROLE_COLORS, roles, roleLinks, rolesReady, rolesOf, can, anyPower, canTouchRole, isOwnerId, roleDraft, editRole, toggleRolePerm, saveRole, deleteRole, moveRole, hasRole, toggleUserRole, adminLookup, adminFind, awardsOf, awardBox, openAwardBox, giveAward, removeAward, moderateProfile, adminMenu, heroPosters, heroPath, heroLine, heroWide, heroOrb, heroSave, statusLabelFor, showToTop, scrollToTop,
+            introMode, skipIntro, warmSection, ROLE_PERMS, ROLE_ICONS, AWARD_ICONS, ROLE_COLORS, roles, roleLinks, rolesReady, rolesOf, can, anyPower, canTouchRole, isOwnerId, roleDraft, editRole, toggleRolePerm, saveRole, deleteRole, moveRole, hasRole, toggleUserRole, adminLookup, adminFind, awardsOf, awardBox, openAwardBox, giveAward, removeAward, moderateProfile, adminMenu, heroPosters, heroPath, HERO_POINTS, heroSave, statusLabelFor, showToTop, scrollToTop,
             currentAppView, activeTab, openTracker, switchTab, canGoBack, goBack, goHome,
             section, sectionMenu, sectionList, currentSection, openSection, sectionCounts, sectionProgress, secSolo, continueAdult, contRows, contKey,
             filters, availableYears, availableGenres, results, visibleResults, trendingTop, isLoading, isLoadingMore, browseError, hasNextPage,
@@ -13105,7 +13094,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
             trailerOf, trailerUrl, trailerExternal, playTrailer, closeTrailer,
 
             recap, recapYear, recapSoon, recapNow, openRecap, recapGo, recapTap, recapShare, recapStats, canShareRecap,
-            homeBusy, homePerson, homeFirst, homeWait, homeDo, homeCont, homeAiring, homeFriends, homeRow, homeHello, soloReady, moreOpen, toggleMore, moreBadge, fromMore, listMore, listMoreOn,
+            homeBusy, homePerson, homeFirst, homeWait, homeDo, homeCont, homeAiring, homeFriends, homeAirN, homeDid, bigCover, homeHello, soloReady, moreOpen, toggleMore, moreBadge, fromMore, listMore, listMoreOn,
             notifications, notifOpen, unreadCount, bellNotifs, invOpen, invPulse, invCount, toggleInvites, openInviteTitle, openInviter, notifText, openNotification, markAllRead, clearNotifications, systemNotifOn, enableSystemNotifs,
             comments, commentsLoading, commentFilter, commentDraft, commentEp, commentPosting, commentEpisodes, countFor, shownComments, isSpoiler, revealed, setCommentFilter, postComment, deleteComment, epLabel,
             viewUserId, viewedUser, viewedStats, viewedIsFriend, openUser,
@@ -13151,6 +13140,16 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
             loadMoreBrowse, moreError, quickFormats, checkListMedia, genreOptions, GAME_PLATFORMS, platformFamilies, CHART_COUNTRIES, typeWord, isAniListType, fmtDuration, mediaType, songPlayerId, songSpotifyUrl, addMulti, removeMulti, hasMulti, activeChips, TV_TAGS, TV_TAG_GROUPS,
         };
     }
+}).directive('fade', {
+    // v1.10.7 a sideways row fades out at an end that has more behind it (.hm-row in input.css: --l / --r go from 0 to 1)
+    mounted(el) {
+        const set = () => { const x = el.scrollLeft, max = el.scrollWidth - el.clientWidth, part = (n) => Math.max(0, Math.min(1, n / 32)).toFixed(2); el.style.setProperty('--l', part(x - 1)); el.style.setProperty('--r', part(max - x - 4)); };
+        el._fade = set; set();
+        el.addEventListener('scroll', set, { passive: true });
+        el._fadeSize = new ResizeObserver(set); el._fadeSize.observe(el);
+    },
+    updated(el) { el._fade(); },
+    unmounted(el) { el._fadeSize.disconnect(); }
 }).component('gym-section', typeof GymSection !== 'undefined' ? GymSection : { template: '<p class="p-8 text-sub">The gym didn’t load: reload the page.</p>' }).component('quick-add', QuickAdd).component('track-row', TrackRow).component('poster-card', PosterCard).component('user-avatar', UserAvatar).component('score-input', ScoreInput).directive('infinite', InfiniteScroll).directive('dock-height', DockHeight).directive('drag-fab', DragFab).directive('focus-select', { mounted: (el) => setTimeout(() => { el.focus(); el.select?.(); }, 60) }).mount('#app');
 
 // v1.10.3 with a mouse: hold any sideways row (cards, covers, chips) and drag it, like a swipe on a phone. Touch screens
@@ -13214,7 +13213,7 @@ document.addEventListener('pointerdown', (e) => {
         const now = up ? row.scrollTop : row.scrollLeft, max = up ? row.scrollHeight - row.clientHeight : row.scrollWidth - row.clientWidth;
         let to = Math.min(max, Math.max(0, now - (moving ? (b.p - a.p) / (b.t - a.t) * (up ? 340 : 260) : 0)));
         if (snaps && to > 0 && to < max) {   // (snapping itself stays off till the end: switched on here, the row jumps)
-            const edge = row.getBoundingClientRect().left + (parseFloat(getComputedStyle(row).paddingLeft) || 0);
+            const edge = row.getBoundingClientRect().left + (parseFloat(getComputedStyle(row).scrollPaddingLeft) || parseFloat(getComputedStyle(row).paddingLeft) || 0);
             to = [...row.children].map(c => Math.min(max, Math.max(0, now + c.getBoundingClientRect().left - edge))).reduce((n, v) => Math.abs(v - to) < Math.abs(n - to) ? v : n, 1e9);
         }
         const free = () => { row.style.scrollSnapType = ''; row.style.scrollBehavior = ''; };

@@ -150,7 +150,7 @@
                 </div>
             </header>
 
-            <main class="home-main relative z-10 grid lg:grid-cols-[1.05fr_1fr] items-center gap-10 px-6 md:px-12 xl:px-28 pt-14 md:pt-20 lg:pt-10 pb-28 min-h-[calc(100dvh-72px)]" :class="{ 'is-busy': homeBusy }" :style="{ '--half': homeRow.half }">
+            <main class="home-main relative z-10 grid lg:grid-cols-[1.05fr_1fr] items-center gap-10 px-6 md:px-12 xl:px-28 pt-14 md:pt-20 lg:pt-10 pb-28 min-h-[calc(100dvh-72px)]" :class="{ 'is-busy': homeBusy }">
                 <div class="home-left max-w-2xl min-w-0">
                     <!-- v1.9.0 once you're watching something: your things first, the big logo steps back -->
                     <template v-if="homeBusy">
@@ -158,7 +158,7 @@
                         <h1 class="hm-name intro-el i-rise" style="--d:1">{{ currentProfile?.username || 'anicoop' }}</h1>
                         <section v-if="homeCont.length || !(soloReady || homeFirst.length)" class="mt-6 intro-el i-rise" style="--d:2">
                             <h2 class="hm-h">Continue</h2>
-                            <div class="hm-row">
+                            <div class="hm-row" v-fade>
                                 <template v-if="!soloReady && !homeFirst.length"><div v-for="n in 2" :key="n" class="hm-card skeleton"></div></template>
                                 <div v-for="(x, n) in homeCont" :key="x.anime.id" class="hm-card" role="button" tabindex="0" @click.stop="homeDo(continueItem, x)" @keydown.enter.self="homeDo(continueItem, x)" :style="{ '--c': x.sec.color }">
                                     <img :src="x.anime.bannerImage || x.anime.coverImage?.large" :loading="n < 4 ? 'eager' : 'lazy'" :fetchpriority="n < 2 ? 'high' : 'auto'" decoding="async" alt="">
@@ -220,7 +220,7 @@
                 </div>
 
                 <!-- stage: players + poster stack -->
-                <div class="relative hidden lg:block h-[600px] hm-stage" :class="{ 'is-wide': heroWide }">
+                <div class="relative hidden lg:block h-[600px] hm-stage">
                     <div class="absolute -inset-20 pointer-events-none intro-el i-card opacity-70 hero-aura" :style="{ background: 'radial-gradient(40% 35% at 55% 30%, ' + heroColors.c1 + '33, transparent), radial-gradient(35% 30% at 70% 70%, ' + heroColors.c2 + '2e, transparent), radial-gradient(30% 30% at 20% 60%, ' + heroColors.c3 + '2a, transparent)' }"></div>
                     <svg class="intro-el i-link absolute inset-0 w-full h-full overflow-visible pointer-events-none" viewBox="0 0 560 600" preserveAspectRatio="none" fill="none">
                         <defs><linearGradient id="lnk" x1="0" y1="0" x2="560" y2="600" gradientUnits="userSpaceOnUse"><stop :stop-color="heroColors.c1"/><stop offset=".5" :stop-color="heroColors.c3"/><stop offset="1" :stop-color="heroColors.c2"/></linearGradient></defs>
@@ -228,10 +228,10 @@
                         <path :d="heroPath" stroke="url(#lnk)" stroke-width="10" stroke-linecap="round" opacity=".12" class="hero-line-glow"/>
                         <path :d="heroPath" stroke="url(#lnk)" stroke-width="2" stroke-linecap="round" opacity=".8"/>
                         <path :d="heroPath" stroke="#fff" stroke-width="2" stroke-linecap="round" class="hero-line-run" pathLength="100"/>
-                        <circle v-for="(pt, n) in heroLine.pts" :key="n" :cx="pt[0]" :cy="pt[1]" r="4" :fill="[heroColors.c1, heroColors.c3, heroColors.c2, heroColors.c1][n]" class="hero-line-dot"/>
+                        <circle v-for="(pt, n) in HERO_POINTS" :key="n" :cx="pt[0]" :cy="pt[1]" r="4" :fill="[heroColors.c1, heroColors.c3, heroColors.c2, heroColors.c1][n]" class="hero-line-dot"/>
                     </svg>
                     <div class="hero-stage">
-                    <div v-for="(p, n) in heroPosters" :key="p.id" class="hero-slot i-card intro-el" :class="{ 'is-down': p.down }" :style="{ left: p.x + '%', '--top': p.y + '%', '--r': '0deg', '--r0': (p.r * 3) + 'deg', '--d': n, zIndex: p.z }">
+                    <div v-for="(p, n) in heroPosters" :key="p.id" class="hero-slot i-card intro-el" :style="{ left: p.x + '%', top: p.y + '%', '--r': '0deg', '--r0': (p.r * 3) + 'deg', '--d': n, zIndex: p.z }">
                         <div class="hero3d" :style="{ '--ry': p.ry + 'deg', '--rz': p.r + 'deg' }">
                             <div class="poster !cursor-pointer" :style="{ boxShadow: heroGlow(p.color) }" @click.stop="p.anime && fetchAnimeDetails(p.anime)">
                                 <img v-if="p.anime?.coverImage?.large" :src="p.anime.coverImage.large" class="art" alt="">
@@ -252,39 +252,46 @@
                     </div>
                     <!-- v10.1 each dot sits exactly on its end of the line at every screen width (the line's drawing stretches with
                          the width: 560×600 units, ends at 40,40 and 496,568), the name next to it -->
-                    <div class="intro-el i-p1 hero-orb absolute z-30 pointer-events-none" :style="{ ...heroOrb(heroLine.a), '--c': heroColors.c1 }">
+                    <div class="intro-el i-p1 hero-orb absolute z-30 pointer-events-none" style="left: 7.143%; top: 6.667%" :style="{ '--c': heroColors.c1 }">
                         <span class="absolute inset-0 rounded-full orb-ring"></span><span class="w-5 h-5 rounded-full orb-core"></span>
                         <span class="hero-orb-name is-left font-pixel text-lg" :style="{ color: heroColors.c1 }">P1</span>
                     </div>
                     <div class="intro-el i-trail absolute left-[-240px] top-[-70px] w-[280px] h-[2px] rotate-[33deg] origin-right pointer-events-none" :style="{ background: 'linear-gradient(90deg,transparent,' + heroColors.c1 + ')' }"></div>
-                    <div class="intro-el i-p2 hero-orb absolute z-30 pointer-events-none" :style="{ ...heroOrb(heroLine.b), '--c': heroColors.c2 }">
+                    <div class="intro-el i-p2 hero-orb absolute z-30 pointer-events-none" style="left: 88.571%; top: 94.667%" :style="{ '--c': heroColors.c2 }">
                         <span class="absolute inset-0 rounded-full orb-ring"></span><span class="w-5 h-5 rounded-full orb-core"></span>
                         <span class="hero-orb-name font-pixel text-lg" :style="{ color: heroColors.c2 }">P2</span>
                     </div>
-                    <div class="hero-tag intro-el i-tag absolute z-30 px-3 py-1.5 rounded-md bg-base border border-line2 font-mono text-[10px] font-bold tracking-[.14em] text-ink pointer-events-none">
+                    <div style="left: 24px; bottom: 60px" class="intro-el i-tag absolute z-30 px-3 py-1.5 rounded-md bg-base border border-line2 font-mono text-[10px] font-bold tracking-[.14em] text-ink pointer-events-none">
                         LINKED • {{ Math.max(2, friendsList.length + 1) }} PLAYERS
                     </div>
                 </div>
 
-                <!-- v1.9.0 new episodes + friends -->
-                <div v-if="homeBusy && (homeAiring.length || homeFriends.length)" class="hm-panels intro-el i-late" :style="{ '--d': 0, '--all': homeRow.all }">
-                    <section v-if="homeAiring.length" class="hm-panel" :style="{ '--n': homeRow.air }">
+                <!-- v1.9.0 new episodes + friends (v1.10.7 rows like Continue) -->
+                <div v-if="homeBusy && (homeAiring.length || homeFriends.length)" class="hm-panels intro-el i-late">
+                    <section v-if="homeAiring.length" class="hm-panel" :class="{ 'is-air': homeFriends.length }" :style="{ '--n': homeAirN }">
                         <h2 class="hm-h">New episodes</h2>
-                        <div class="hm-tiles">
-                            <button v-for="x in homeAiring" :key="x.key" class="hm-tile" @click.stop="fetchAnimeDetails(x.anime)">
-                                <img :src="x.anime.coverImage?.large" loading="lazy" decoding="async" alt="">
-                                <span class="hm-info"><b class="line-clamp-2">{{ titleOf(x.anime) }}</b><small>Episode {{ x.ep }}</small><span class="hm-when" :class="{ 'is-out': x.out }">{{ x.when }}</span></span>
+                        <div class="hm-row" v-fade>
+                            <button v-for="x in homeAiring" :key="x.key" class="hm-card is-plain" @click.stop="fetchAnimeDetails(x.anime)">
+                                <img :src="x.anime.bannerImage || bigCover(x.anime.coverImage?.large)" loading="lazy" decoding="async" alt="">
+                                <span class="hm-shade"></span>
+                                <span class="hm-body">
+                                    <span class="hm-kind"><span class="hm-when" :class="{ 'is-out': x.out }">{{ x.when }}</span></span>
+                                    <span class="hm-title">{{ titleOf(x.anime) }}</span>
+                                    <span class="hm-ep">EP {{ x.ep }}</span>
+                                </span>
                             </button>
                         </div>
                     </section>
-                    <section v-if="homeFriends.length" class="hm-panel" :style="{ '--n': homeRow.fr }">
+                    <section v-if="homeFriends.length" class="hm-panel">
                         <h2 class="hm-h">Friends</h2>
-                        <div class="hm-tiles">
-                            <button v-for="a in homeFriends.slice(0, homeRow.fr)" :key="a.id" class="hm-tile" @click.stop="openActivity(a)">
-                                <img v-if="a.media_cover" :src="a.media_cover" loading="lazy" decoding="async" alt="">
-                                <span class="hm-info">
-                                    <span class="hm-who"><user-avatar :user="homePerson(a.user_id)" :size="28"></user-avatar><b class="truncate">{{ homePerson(a.user_id).username }}</b><span class="hm-when">{{ timeAgo(a.created_at) }}</span></span>
-                                    <small class="line-clamp-3">{{ activityLine(a) }}</small>
+                        <div class="hm-row" v-fade>
+                            <button v-for="a in homeFriends" :key="a.id" class="hm-card is-plain" @click.stop="openActivity(a)">
+                                <img v-if="a.media_cover" :src="bigCover(a.media_cover)" loading="lazy" decoding="async" alt="">
+                                <span class="hm-shade"></span>
+                                <span class="hm-body">
+                                    <span class="hm-kind"><user-avatar :user="homePerson(a.user_id)" :size="22"></user-avatar><b class="truncate">{{ homePerson(a.user_id).username }}</b><span class="hm-when">{{ timeAgo(a.created_at) }}</span></span>
+                                    <span class="hm-title">{{ a.media_title }}</span>
+                                    <span class="hm-ep">{{ homeDid(a) }}</span>
                                 </span>
                             </button>
                         </div>
