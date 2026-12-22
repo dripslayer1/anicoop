@@ -1694,3 +1694,15 @@ No SQL, no Edge Function change.
   `moreOpen`); search, alerts and chat stay and are bigger. Home's icons no longer run off the screen on tablets.
 - **Lists on phones**: sort, type, genre, friends and the switches are behind *Filters* (its number = how many are on).
 - **Fixed**: +1 and "how many episodes did you watch" use the words of the title's own kind (they used the open section's).
+
+## v1.9.1 — Your year
+
+No SQL, no Edge Function change.
+
+- **Your year** (`openRecap`, `buildRecap`): a story you tap through: what you got through, your genre, highest scores,
+  biggest month, who you did it with, songs, gym, and a picture (1080 × 1920) to save or share. On Home in December and
+  January (January shows last year), always on your own profile.
+- Counted from what was logged on anicoop that year (`activities`, `user_activity`, `gym_workouts`). Imported lists and 18+
+  titles never count. A show marked Completed in one go counts as finished but adds no episodes. With "log my activity"
+  turned off in Settings there's nothing to count.
+- The picture is drawn in the browser and isn't uploaded anywhere.
