@@ -2695,9 +2695,6 @@ button.lyr-line:hover { color: rgb(var(--c-ink) / .7); }
 /* v1.10.3 a sideways row is being dragged with the mouse */
 .row-dragging, .row-dragging * { cursor: grabbing !important; -webkit-user-select: none !important; user-select: none !important; }
 
-/* v1.10.4 wide monitors: your things use more of the left half */
-@media (min-width: 1600px) { .home-main.is-busy .home-left { max-width: 920px; } }
-
 /* v1.10.5 Home on a computer: every card in the bottom row the same height (a tall cover used to stretch its card), a bit
    smaller; bigger sections; the posters start level with the Continue cards */
 .hm-tile { min-height: 88px; }
@@ -2716,7 +2713,7 @@ button.lyr-line:hover { color: rgb(var(--c-ink) / .7); }
 @media (min-width: 1024px) {
   .is-busy .hm-stage { height: 490px; margin-top: calc(clamp(28px, 3.4vw, 46px) * 1.1 + 78px); }
   .is-busy .hero-slot { width: 150px; margin-left: -75px; margin-top: -112px; }
-  .is-busy .hm-stage .i-tag { bottom: 26px !important; }   /* (under the poster, not on it) */
+  .is-busy .hero-tag { bottom: 26px; }   /* (under the poster, not on it) */
 }
 @media (min-width: 1600px) and (min-height: 1100px) {
   .hm-card { height: 184px; }
@@ -2729,6 +2726,64 @@ button.lyr-line:hover { color: rgb(var(--c-ink) / .7); }
   .hm-info { gap: 8px; padding: 14px 18px; }
   .hm-info b { font-size: 16px; }
   .hm-info small { font-size: 14px; }
-  .is-busy .hm-stage { height: 600px; }
-  .is-busy .hero-slot { width: 180px; margin-left: -90px; margin-top: -135px; }
 }
+.hero-slot { top: var(--top); }
+.hero-tag { left: 24px; bottom: 60px; }
+
+/* v1.10.6 Home as one grid: two equal halves, 14px between everything in them, 28px between blocks. The Continue cards are as
+   wide as the cards of the bottom row and stand right above them; the posters start and end level with the left half. */
+@media (min-width: 1024px) {
+  .home-main.is-busy .home-left > section, .home-main.is-busy .hm-recap, .home-main.is-busy .hm-h.mt-7 { margin-top: 28px; }
+  .is-busy .hm-h { margin-bottom: 12px; font-size: 16px; line-height: 24px; }
+  .is-busy .hm-row, .is-busy .hm-worlds { gap: 14px; }
+  .is-busy .kicker { line-height: 16px; color: rgb(var(--c-ink) / .72); }   /* (a dark accent colour couldn't be read here) */
+  .is-busy .hm-stage { align-self: stretch; height: auto; min-height: 490px; margin-top: calc(clamp(28px, 3.4vw, 46px) * 1.1 + 88px); }
+}
+@media (min-width: 1280px) {
+  .home-main.is-busy { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 14px; row-gap: 32px; }
+  .home-main.is-busy .home-left { max-width: none; }
+  .is-busy .hm-card { flex-basis: calc((100% - 14px * (var(--half) - 1)) / var(--half)); }
+}
+@media (min-width: 1280px) and (max-width: 1599px) { .is-busy .hm-stage { margin-left: 24px; } }
+@media (min-width: 1600px) {
+  .hm-stage.is-wide { margin-left: 26px; }
+  .hm-stage.is-wide .hero-slot { top: 0; width: 21.5%; margin: 0 0 0 -10.75%; }
+  .hm-stage.is-wide .hero-slot.is-down { top: auto; bottom: 0; }
+  .hm-stage.is-wide .hero3d { transform: rotateY(var(--ry)) rotateZ(var(--rz)); }
+  .hm-stage.is-wide .hero-slot:hover .hero3d, .hm-stage.is-wide .hero-slot:focus-within .hero3d { transform: translateY(-8px) scale(1.03); }
+  .hm-stage.is-wide .hero-tag { left: 62.3%; bottom: 0; transform: translateX(-50%); }
+}
+@media (min-width: 2240px) {
+  .hm-stage.is-wide .poster p:last-child { font-size: 16px; }
+  .hm-stage.is-wide .poster p.font-mono { font-size: 11px; }
+}
+/* the left half a bit lighter, so it doesn't outweigh the rest */
+@media (min-width: 1400px) {
+  .hm-world { padding: 14px 16px; }
+  .hm-world .tile-icon { width: 36px; height: 36px; border-radius: 12px; font-size: 15px; }
+}
+@media (min-width: 1600px) and (min-height: 1100px) {
+  .hm-card { height: 156px; }
+  .hm-title { font-size: 16px; }
+  .hm-world { padding: 20px; gap: 14px; border-radius: 18px; }
+  .hm-world .tile-icon { width: 40px; height: 40px; border-radius: 13px; font-size: 16px; }
+  .hm-wn { font-size: 15.5px; }
+  .hm-wc { font-size: 13px; }
+  .hm-tile { height: 140px; }
+  .hm-tile > img { width: 96px; }
+}
+/* the end of the Continue row: whole cards only where they fit exactly, else the last one fades out (not cut off straight) */
+@property --fade-l { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fade-r { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes hm-fade { 0% { --fade-l: 0px; --fade-r: 56px; } 6%, 94% { --fade-l: 56px; --fade-r: 56px; } 100% { --fade-l: 56px; --fade-r: 0px; } }
+@media (min-width: 768px) { .hm-row { border-radius: 20px 20px 0 0; scroll-padding-left: 2px; } }
+@media (min-width: 1280px) { .is-busy .hm-row { scroll-snap-type: x mandatory; } }
+@media (min-width: 768px) and (max-width: 1279px) {
+  @supports (animation-timeline: scroll(self inline)) {
+    .hm-row { animation: hm-fade linear both; animation-timeline: scroll(self inline); -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); }
+  }
+}
+/* your things don't wait for the long opening animation */
+.intro-full .is-busy .i-rise { animation-duration: .7s; animation-delay: calc(.3s + var(--d, 0) * 60ms); }
+.intro-full .is-busy .i-late { animation-duration: .7s; animation-delay: .45s; }
+.intro-full .is-busy .i-card { animation-delay: calc(.6s + var(--d, 0) * 80ms); }

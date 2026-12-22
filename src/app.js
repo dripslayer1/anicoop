@@ -2985,7 +2985,7 @@ createApp({
             teardownRealtime();
             currentProfile.value = null;
             Object.assign(recap, { open: false, data: null, at: 0 });
-            soloReady.value = false; homeFirst.value = []; homeActs.value = []; homeActsAt = 0;
+            soloReady.value = false; homeFirst.value = []; homeActs.value = []; homeWho.value = {}; homeActsAt = 0;
             soloList.value = []; favCharacters.value = []; parties.value = []; savedState.clear(); leftNow.clear(); listWith.value = []; strictSolo.value = false; partyDraft.open = false;
             friendsList.value = []; pendingRequests.value = []; sentRequests.value = []; friendEntries.value = [];
             notifications.value = []; daysActive.value = 0; feed.value = []; favStaff.value = []; entity.value = null; chats.value = []; chatWith.value = null; chatMessages.value = []; adultAllowed.value = false; isOwner.value = false; songsCfg.ready = false; extraProfiles.value = []; settingsLoaded = false; baseSettings = {}; baseNotif = {}; clearTimeout(settingsRetry); settingsOpen.value = false;
@@ -3028,7 +3028,7 @@ createApp({
             }
         };
         const signOut = async () => {
-            try { localStorage.removeItem(HOME_FIRST_KEY + uid()); } catch {}
+            try { localStorage.removeItem(HOME_FIRST_KEY + uid()); localStorage.removeItem(HOME_ACTS_KEY + uid()); } catch {}
             if (pushSaved() === uid()) await pushStop();   // v1.10.0 your messages don't keep coming to a device you signed out of (sign in again and they do)
             await sb.auth.signOut();
             // v1.5 what belongs to your account doesn't stay behind in this browser for the next person who signs in here
@@ -3096,9 +3096,12 @@ createApp({
         // request for only what you're in the middle of. Once the whole list is here, that's what Home uses.
         const HOME_FIRST_KEY = 'anicoop_home_first:';
         const homeFirst = ref([]);
+        const HOME_ACTS_KEY = 'anicoop_home_acts:', homeWho = ref({});
+        const homePerson = (id) => profileById.value.get(id) || homeWho.value[id] || personOf(id);
         const loadHomeFirst = async () => {
             const me = uid(), show = (rows) => { homeFirst.value = rows.filter(r => r?.media_data?.id).map(listRow); };
             try { show(JSON.parse(localStorage.getItem(HOME_FIRST_KEY + me) || '[]')); } catch {}
+            try { const f = JSON.parse(localStorage.getItem(HOME_ACTS_KEY + me) || 'null'); if (f?.acts && !homeActs.value.length) { homeWho.value = f.who || {}; homeActs.value = f.acts; } } catch {}
             const { data, error } = await sb.from('list_entries').select('*').eq('user_id', me).in('status', ['WATCHING', 'REPEATING']).not('media_type', 'in', '(SONG,ADULT,ADULT_ANIME)').order('updated_at', { ascending: false }).limit(60);
             if (!error && uid() === me && !soloReady.value) show(data || []);
         };
@@ -6775,24 +6778,29 @@ createApp({
             const { data, error } = await sb.from('activities').select('*').eq('kind', 'list').in('user_id', ids).order('created_at', { ascending: false }).limit(60);
             if (error) { homeActsAt = 0; return; }
             homeActs.value = (data || []).map(fixAdultRow);
+            // v1.10.6 the next open starts with these (and who they are), so the row is there right away
+            const acts = homeFriends.value, who = Object.fromEntries(acts.map(a => [a.user_id, profileById.value.get(a.user_id)]).filter(x => x[1]));
+            try { localStorage.setItem(HOME_ACTS_KEY + uid(), JSON.stringify({ acts, who })); } catch {}
         };
         // (at most 2 per friend, so one busy evening doesn't fill it, more when only a few friends did something; "hide my activity" counts here too)
         const homeFriends = computed(() => {
             const n = {};
-            const ok = homeActs.value.filter(a => a.media_title && !(a.extra?.adult || adultIds[a.media_id] === true) && activityOk(a) && (songsOn.value || a.media_type !== 'SONG') && !personOf(a.user_id).decor?.hideActivity);
+            const ok = homeActs.value.filter(a => a.media_title && !(a.extra?.adult || adultIds[a.media_id] === true) && activityOk(a) && (songsOn.value || a.media_type !== 'SONG') && !homePerson(a.user_id).decor?.hideActivity);
             const max = Math.max(2, 5 - new Set(ok.map(a => a.user_id)).size);
             return ok.filter(a => (n[a.user_id] = (n[a.user_id] || 0) + 1) <= max).slice(0, 10);
         });
         // v1.10.4 both in one row, however many there are: the page keeps its height when a new episode shows up. All cards are
         // equally wide; friends fill what the episodes leave free (at least half), more episodes than fit scroll sideways.
-        const homeSize = reactive({ w: window.innerWidth, h: window.innerHeight });
-        window.addEventListener('resize', () => { homeSize.w = window.innerWidth; homeSize.h = window.innerHeight; });
+        const homeSize = reactive({ w: window.innerWidth });
+        window.addEventListener('resize', () => { homeSize.w = window.innerWidth; });
         const homeRow = computed(() => {
-            const air = homeAiring.value.length, fr = homeFriends.value.length, { w, h } = homeSize;
-            if (w < 900) return { air, fr: Math.min(6, fr), all: 1 };   // (phones: a list)
-            const card = w >= 1600 && h >= 1100 ? 340 : 280, cols = Math.max(2, Math.floor((w - (w >= 1280 ? 240 : 112) + 14) / (card + 14)));
+            const air = homeAiring.value.length, fr = homeFriends.value.length, w = homeSize.w;
+            if (w < 900) return { air, fr: Math.min(6, fr), all: 1, half: 1 };   // (phones: a list)
+            // v1.10.6 from 1280 px the page is one grid: 4 columns (6 on wide monitors), your things over the left half of them
+            // and the posters over the right half
+            const cols = w >= 2240 ? 6 : w >= 1280 ? 4 : Math.max(2, Math.floor((w - 98) / 294));
             const a = Math.min(air, cols - Math.min(fr, Math.floor(cols / 2))), f = Math.min(fr, cols - a);
-            return { air: a, fr: f, all: a + f };
+            return { air: a, fr: f, all: a + f, half: cols / 2 };
         });
         watch(() => currentAppView.value === 'home' && friendsList.value.map(f => f.id).join(), (v) => { if (v) { homeNow.value = Date.now(); loadHomeActs(); } }, { immediate: true });
         // Home with your things on it, or (nothing going on yet) the welcome page. Remembered, so the right one shows while
@@ -6992,9 +7000,14 @@ createApp({
             quickSolo(p.anime, status);
         };
         // Home: the line from P1 to P2 is a smooth curve through the 4 cards (Catmull-Rom → Bézier, in the 560×600 stage)
-        const HERO_A = [40, 40], HERO_B = [496, 568];
-        const HERO_POINTS = [[158, 128], [398, 238], [168, 368], [382, 470]];
-        const heroPath = (() => {
+        // v1.10.6 on a wide Home with your things on it the 4 cards stand next to each other, up and down in turn, and fill the
+        // right half (sizes: .hm-stage.is-wide in input.css)
+        const heroWide = computed(() => homeBusy.value && homeSize.w >= 1600);
+        const heroLine = computed(() => heroWide.value ? { a: [34, 545], b: [526, 55], pts: [[73, 200], [211, 400], [349, 200], [487, 400]] }
+            : { a: [40, 40], b: [496, 568], pts: [[158, 128], [398, 238], [168, 368], [382, 470]] });
+        const heroOrb = (p) => ({ left: p[0] / 5.6 + '%', top: p[1] / 6 + '%' });
+        const heroPath = computed(() => {
+            const { a: HERO_A, b: HERO_B, pts: HERO_POINTS } = heroLine.value;
             // each hop is a soft S (flat at both ends, like a cable between two nodes), so every bend shows in the gaps
             const p = [HERO_A, ...HERO_POINTS, HERO_B];
             let d = `M${HERO_A[0]} ${HERO_A[1]}`;
@@ -7003,13 +7016,14 @@ createApp({
                 d += ` C ${Math.round(a[0] + k)} ${a[1]}, ${Math.round(b[0] - k)} ${b[1]}, ${b[0]} ${b[1]}`;
             }
             return d;
-        })();
+        });
         const heroPosters = computed(() => {
             // 4 cards standing along the curved line (same curve as the SVG path: M40 40 C 220 150, 330 440, 520 560 in a
             // 560×600 box), each tilted in 3D and layered over the line. x/y are the card centres in % of the stage.
             // evenly spaced and symmetric between the P1 orb (40,40) and the P2 orb (~496,568), so the group sits in the middle
             // the cards snake left–right down the stage (an S-curve from P1 to P2), each leaning with the curve
-            const layout = HERO_POINTS.map(([x, y], n) => ({ x: x / 560 * 100, y: y / 600 * 100, r: [-5, 4, -4, 5][n], ry: [-20, 14, -18, 16][n], z: n + 1 }));
+            const wide = heroWide.value;
+            const layout = heroLine.value.pts.map(([x, y], n) => ({ x: x / 560 * 100, y: y / 600 * 100, down: n % 2 === 1, r: (wide ? [-2, 2, -2, 2] : [-5, 4, -4, 5])[n], ry: (wide ? [-9, 9, -9, 9] : [-20, 14, -18, 16])[n], z: n + 1 }));
             const fallback = ['linear-gradient(135deg,#6D28D9,#EC4899)', 'linear-gradient(135deg,#0EA5E9,#1E3A8A)', 'linear-gradient(135deg,#84CC16,#14532D)', 'linear-gradient(135deg,#F97316,#7C2D12)'];
             return layout.map((l, n) => {
                 const a = heroPool.value[n];
@@ -8182,7 +8196,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
         // ---------- v1.5 "What's new": after an update, a small window lists what changed (once per version, on this
         // device). Someone new gets the tour instead. Settings → Account opens it again.
         // Each release: bump APP_VERSION (the footer shows it) and put its list in WHATS_NEW.
-        const APP_VERSION = '1.10.5';
+        const APP_VERSION = '1.10.6';
         const WHATS_NEW = {
             '1.10.0': [
                 { icon: 'fa-bell', t: 'Notifications when anicoop is closed', d: 'Turn them on under Settings → Notifications → On this device. On an iPhone, add anicoop to your Home Screen first.' },
@@ -13068,7 +13082,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
             FAV_SECTIONS, favTab, favsIn, favSectionOf, openFavChar, activityOpen, toggleMyActivity, openViewedActivity, setActivityHidden, activityLine, openActivity, checkGames,
             STATUS_ORDER, statusPick, MAX_REPEATS, lilBro, setFormStatus, repeatNow, STATUS_LABELS, STATUS_SHORT, STATUS_COLORS, UNIT, ACCENTS, tabs,
             authReady, currentUser, currentProfile, isSignUp, authLoading, authForm, handleAuth, signOut,
-            introMode, skipIntro, warmSection, ROLE_PERMS, ROLE_ICONS, AWARD_ICONS, ROLE_COLORS, roles, roleLinks, rolesReady, rolesOf, can, anyPower, canTouchRole, isOwnerId, roleDraft, editRole, toggleRolePerm, saveRole, deleteRole, moveRole, hasRole, toggleUserRole, adminLookup, adminFind, awardsOf, awardBox, openAwardBox, giveAward, removeAward, moderateProfile, adminMenu, heroPosters, heroPath, HERO_POINTS, heroSave, statusLabelFor, showToTop, scrollToTop,
+            introMode, skipIntro, warmSection, ROLE_PERMS, ROLE_ICONS, AWARD_ICONS, ROLE_COLORS, roles, roleLinks, rolesReady, rolesOf, can, anyPower, canTouchRole, isOwnerId, roleDraft, editRole, toggleRolePerm, saveRole, deleteRole, moveRole, hasRole, toggleUserRole, adminLookup, adminFind, awardsOf, awardBox, openAwardBox, giveAward, removeAward, moderateProfile, adminMenu, heroPosters, heroPath, heroLine, heroWide, heroOrb, heroSave, statusLabelFor, showToTop, scrollToTop,
             currentAppView, activeTab, openTracker, switchTab, canGoBack, goBack, goHome,
             section, sectionMenu, sectionList, currentSection, openSection, sectionCounts, sectionProgress, secSolo, continueAdult, contRows, contKey,
             filters, availableYears, availableGenres, results, visibleResults, trendingTop, isLoading, isLoadingMore, browseError, hasNextPage,
@@ -13091,7 +13105,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
             trailerOf, trailerUrl, trailerExternal, playTrailer, closeTrailer,
 
             recap, recapYear, recapSoon, recapNow, openRecap, recapGo, recapTap, recapShare, recapStats, canShareRecap,
-            homeBusy, homeFirst, homeWait, homeDo, homeCont, homeAiring, homeFriends, homeRow, homeHello, soloReady, moreOpen, toggleMore, moreBadge, fromMore, listMore, listMoreOn,
+            homeBusy, homePerson, homeFirst, homeWait, homeDo, homeCont, homeAiring, homeFriends, homeRow, homeHello, soloReady, moreOpen, toggleMore, moreBadge, fromMore, listMore, listMoreOn,
             notifications, notifOpen, unreadCount, bellNotifs, invOpen, invPulse, invCount, toggleInvites, openInviteTitle, openInviter, notifText, openNotification, markAllRead, clearNotifications, systemNotifOn, enableSystemNotifs,
             comments, commentsLoading, commentFilter, commentDraft, commentEp, commentPosting, commentEpisodes, countFor, shownComments, isSpoiler, revealed, setCommentFilter, postComment, deleteComment, epLabel,
             viewUserId, viewedUser, viewedStats, viewedIsFriend, openUser,
@@ -13141,58 +13155,77 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
 
 // v1.10.3 with a mouse: hold any sideways row (cards, covers, chips) and drag it, like a swipe on a phone. Touch screens
 // already do this themselves. Let go while moving and it glides on, stopping with a card at the edge.
-document.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'mouse' || e.button !== 0 || !(e.target instanceof Element)) return;
-    if (e.target.closest('input, textarea, select, video, iframe, [contenteditable="true"], [draggable="true"]')) return;
-    let row = e.target;
-    for (; row && row !== document.body; row = row.parentElement) {
-        if (row.scrollWidth <= row.clientWidth + 8 || row.scrollHeight > row.clientHeight + 8 && /auto|scroll/.test(getComputedStyle(row).overflowY)) continue;
-        if (/auto|scroll/.test(getComputedStyle(row).overflowX)) break;
+// v1.10.6 up and down too: the page (or the list / window under the mouse). Not when the press starts on text that isn't a
+// button, so text can still be selected, and not on things with a drag of their own (they preventDefault the press).
+const overText = (e) => {
+    if (getComputedStyle(e.target).cursor === 'pointer') return false;
+    for (const n of e.target.childNodes) {
+        if (n.nodeType !== 3 || !n.data.trim()) continue;
+        const r = document.createRange(); r.selectNodeContents(n);
+        if ([...r.getClientRects()].some(b => e.clientX >= b.left - 4 && e.clientX <= b.right + 4 && e.clientY >= b.top - 2 && e.clientY <= b.bottom + 2)) return true;
     }
-    if (!row || row === document.body) return;
-    if (e.target === row && e.offsetY >= row.clientHeight) return;   // (that's its scroll bar)
-    rowDrag.stop?.();   // still gliding: catch it
-    const x0 = e.clientX, y0 = e.clientY, left0 = row.scrollLeft;
-    let on = false, trail = [];
+    return false;
+};
+document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || e.defaultPrevented || !(e.target instanceof Element)) return;
+    const caught = !!rowDrag.stop; rowDrag.stop?.();   // still gliding: catch it (and that press doesn't open anything)
+    if (e.target.closest('input, textarea, select, video, iframe, [contenteditable="true"], [draggable="true"]')) return;
+    const page = document.scrollingElement;
+    let side = null, tall = null, fixed = false;
+    for (let el = e.target; el && el !== document.body && el !== page; el = el.parentElement) {
+        const css = getComputedStyle(el), up = el.scrollHeight > el.clientHeight + 8 && /auto|scroll/.test(css.overflowY);
+        const over = el.scrollWidth > el.clientWidth + 8 && /auto|scroll/.test(css.overflowX);
+        if ((up || over) && e.target === el && (e.offsetY >= el.clientHeight || e.offsetX >= el.clientWidth)) return;   // (that's its scroll bar)
+        if (!side && over && !up) side = el;
+        if (!tall && up) tall = el;
+        if (css.position === 'fixed') { fixed = true; break; }   // a window on top: the page behind it stays put
+    }
+    if (!tall && !fixed && page.scrollHeight > page.clientHeight + 8 && e.clientX < page.clientWidth && !/hidden|clip/.test(getComputedStyle(page).overflowY + getComputedStyle(document.body).overflowY)) tall = page;
+    if (tall && overText(e)) tall = null;
+    if (!side && !tall && !caught) return;
+    const x0 = e.clientX, y0 = e.clientY;
+    let row = null, up = false, snaps = false, from = 0, trail = [];
+    const eat = (c) => { c.preventDefault(); c.stopPropagation(); };
     const move = (m) => {
-        const dx = m.clientX - x0, dy = m.clientY - y0;
+        const dx = m.clientX - x0, dy = m.clientY - y0, ax = Math.abs(dx), ay = Math.abs(dy);
         if (!(m.buttons & 1) || rowDrag.held) { end(m); return; }
-        if (!on) {
-            if (Math.abs(dy) > 12 && Math.abs(dx) <= 6) { end(m); return; }   // up or down: not this
-            if (Math.abs(dx) <= 6) return;
-            on = true;
+        if (!row) {
+            if (side && ax > 6 && (ax >= ay || !tall)) row = side;
+            else if (tall && ay > 8 && (ay > ax || !side)) { row = tall; up = true; }
+            else { if (ax > 12 && !side || ay > 12 && !tall) end(m); return; }
+            from = up ? row.scrollTop : row.scrollLeft; snaps = !up && getComputedStyle(row).scrollSnapType !== 'none';
             getSelection()?.removeAllRanges();
             document.documentElement.classList.add('row-dragging');
             row.style.scrollSnapType = 'none'; row.style.scrollBehavior = 'auto';
             try { row.setPointerCapture(m.pointerId); } catch {}
         }
-        row.scrollLeft = left0 - dx;
-        trail = [...trail.filter(t => m.timeStamp - t.t < 90), { x: m.clientX, t: m.timeStamp }];
+        if (up) row.scrollTop = from - dy; else row.scrollLeft = from - dx;
+        trail = [...trail.filter(t => m.timeStamp - t.t < 90), { p: up ? m.clientY : m.clientX, t: m.timeStamp }];
     };
     const noGhost = (d) => d.preventDefault();   // (the browser's own "drag this picture / link")
     const end = (m) => {
         ['pointermove', 'pointerup', 'pointercancel'].forEach((n, i) => document.removeEventListener(n, i ? end : move));
         window.removeEventListener('blur', end); document.removeEventListener('dragstart', noGhost);
-        if (!on) return;
-        on = false;
-        document.documentElement.classList.remove('row-dragging');
         // the click that follows a drag isn't a click on the card
-        const eat = (c) => { c.preventDefault(); c.stopPropagation(); };
-        document.addEventListener('click', eat, true); setTimeout(() => document.removeEventListener('click', eat, true), 60);
+        if (row || caught) { document.addEventListener('click', eat, true); setTimeout(() => document.removeEventListener('click', eat, true), 60); }
+        if (!row) return;
+        document.documentElement.classList.remove('row-dragging');
         const a = trail[0], b = trail.at(-1), moving = m.type === 'pointerup' && a && b.t > a.t && m.timeStamp - b.t < 60;
-        const max = row.scrollWidth - row.clientWidth;
-        let to = Math.min(max, Math.max(0, row.scrollLeft - (moving ? (b.x - a.x) / (b.t - a.t) * 260 : 0)));
-        row.style.scrollSnapType = '';
-        if (getComputedStyle(row).scrollSnapType !== 'none' && to > 0 && to < max) {
+        const now = up ? row.scrollTop : row.scrollLeft, max = up ? row.scrollHeight - row.clientHeight : row.scrollWidth - row.clientWidth;
+        let to = Math.min(max, Math.max(0, now - (moving ? (b.p - a.p) / (b.t - a.t) * (up ? 340 : 260) : 0)));
+        if (snaps && to > 0 && to < max) {   // (snapping itself stays off till the end: switched on here, the row jumps)
             const edge = row.getBoundingClientRect().left + (parseFloat(getComputedStyle(row).paddingLeft) || 0);
-            to = [...row.children].map(c => Math.min(max, Math.max(0, row.scrollLeft + c.getBoundingClientRect().left - edge))).reduce((n, v) => Math.abs(v - to) < Math.abs(n - to) ? v : n, 1e9);
+            to = [...row.children].map(c => Math.min(max, Math.max(0, now + c.getBoundingClientRect().left - edge))).reduce((n, v) => Math.abs(v - to) < Math.abs(n - to) ? v : n, 1e9);
         }
-        row.style.scrollSnapType = 'none';
-        const done = () => { clearTimeout(timer); row.removeEventListener('scrollend', done); rowDrag.stop = null; row.style.scrollSnapType = ''; row.style.scrollBehavior = ''; };
+        const free = () => { row.style.scrollSnapType = ''; row.style.scrollBehavior = ''; };
+        if (Math.abs(to - now) < 1) { free(); return; }
+        const on = row === page ? document : row;   // (the page's own scrollend goes to the document)
+        const go = (at, behavior) => row.scrollTo({ [up ? 'top' : 'left']: at, behavior });
+        const done = () => { clearTimeout(timer); on.removeEventListener('scrollend', done); rowDrag.stop = null; free(); };
         const timer = setTimeout(done, 900);
-        rowDrag.stop = () => { done(); row.scrollTo({ left: row.scrollLeft, behavior: 'instant' }); };
-        row.addEventListener('scrollend', done);
-        row.scrollTo({ left: to, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+        rowDrag.stop = () => { done(); go(up ? row.scrollTop : row.scrollLeft, 'instant'); };
+        on.addEventListener('scrollend', done);
+        go(to, matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
     };
     document.addEventListener('pointermove', move); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
     window.addEventListener('blur', end); document.addEventListener('dragstart', noGhost);
