@@ -2657,3 +2657,7 @@ button.lyr-line:hover { color: rgb(var(--c-ink) / .7); }
 .rc-btn.is-2 { background: rgb(255 255 255 / .14); color: #fff; }
 .rc-btn:disabled { opacity: .6; }
 .rc-again { min-height: 44px; margin-top: 6px; font-size: 14px; font-weight: 600; color: rgb(255 255 255 / .8); }
+
+/* v1.10.0 notifications on this device */
+.push-tip { display: flex; gap: .6rem; align-items: flex-start; margin-top: .75rem; padding: .65rem .8rem; border-radius: .8rem; background: rgb(var(--c-lilac) / .1); font-size: .75rem; line-height: 1.45; color: rgb(var(--c-sub)); }
+.push-tip i { margin-top: .15rem; color: rgb(var(--c-lilac)); }

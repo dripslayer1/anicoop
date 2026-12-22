@@ -1,7 +1,7 @@
 /* anicoop service worker — makes the app installable, fast to open and usable offline.
    REL is set by tools/build.mjs (from APP_VERSION in src/app.js), together with the ?v= of app.css / app.js in
    index.html, so everyone gets the update automatically. */
-const REL = '1.9.1';
+const REL = '1.10.0';
 const VERSION = 'anicoop-v' + REL;
 // v1.8.5 covers, Vue, fonts and icons don't change with a release: they're kept (every update used to throw them away
 // and download them all again)
@@ -85,4 +85,32 @@ self.addEventListener('fetch', (e) => {
   const u = new URL(url);
   if (u.origin === self.location.origin) { e.respondWith(/[?&]v=/.test(u.search) ? versioned(req) : networkFirst(req)); return; }
   // everything else (Supabase, AniList API) goes straight to the network
+});
+
+// ---------- v1.10.0 notifications while anicoop is closed (sent by supabase/functions/push) ----------
+self.addEventListener('push', (e) => {
+  let d = {}; try { d = e.data.json(); } catch { /* shown without its text */ }
+  e.waitUntil((async () => {
+    // you're looking at anicoop right now: it shows this itself. (Not on Apple devices: there every push has to be shown,
+    // or the phone stops delivering them.)
+    if (d.id && !/iPhone|iPad|Macintosh/.test(self.navigator.userAgent)) {
+      const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      if (open.some((c) => c.visibilityState === 'visible' && c.focused)) return;
+    }
+    // one card per chat: a new message replaces the last one, and still makes a sound
+    await self.registration.showNotification(d.title || 'anicoop', { body: d.body || (d.title ? '' : 'You have a new notification'), icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: d.tag || 'anicoop', renotify: true, data: { id: d.id || 0 } });
+  })());
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const id = e.notification.data && e.notification.data.id;
+  e.waitUntil((async () => {
+    const open = (await self.clients.matchAll({ type: 'window' })).filter((c) => c.url.startsWith(self.registration.scope));
+    const c = open.find((x) => x.visibilityState === 'visible') || open[0];
+    if (c) {
+      if (id) c.postMessage({ type: 'open-notification', id });
+      try { await c.focus(); return; } catch { /* closed in the meantime: open it below */ }
+    }
+    await self.clients.openWindow(self.registration.scope + (id ? '?n=' + id : ''));
+  })());
 });
