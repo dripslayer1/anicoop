@@ -35,11 +35,11 @@ tags (see §3, v1.6). v1.5 was the "full deep check" release.
   Function change.** Check whether it was merged before starting the next change.
 
 **Versioning:** each release bumps three places:
-- `sw.js`: `const REL = '1.10.4'` (since v1.5 VERSION is built from it and the service worker precaches `app.css?v=REL` /
+- `sw.js`: `const REL = '1.10.5'` (since v1.5 VERSION is built from it and the service worker precaches `app.css?v=REL` /
   `app.js?v=REL` and serves them cache-first, so **REL must equal the `?v=` in index.html**; always use a tag never used
   before)
 - `index.html`: both `?v=` cache-busters (app.css, app.js)
-- `app.js`: `const APP_VERSION = '1.10.4'` (the footer shows it: `v{{ APP_VERSION }}`) and a `WHATS_NEW['<version>']` list of
+- `app.js`: `const APP_VERSION = '1.10.5'` (the footer shows it: `v{{ APP_VERSION }}`) and a `WHATS_NEW['<version>']` list of
   what changed (icon, title, one plain sentence each) — the "What's new" window shows it once per version per device
 - `README.md`: a new `## v9.x — …` section at the bottom, written in plain language for the owner, with an **Update:** line saying whether SQL or an Edge Function redeploy is needed.
 
@@ -512,6 +512,7 @@ These are cumulative; the README has one section per version.
 - **v1.10.2**: Home's New episodes + Friends are `.hm-tile` cards in `.hm-tiles` rows (the old `.hm-line` list is gone).
 - **v1.10.3**: mouse drag on every horizontally scrolling element (one `pointerdown` listener near the end of `src/app.js`, no classes needed; it skips inputs and `draggable="true"`). `rowDrag.held` = a Continue card is being reordered (hold 380 ms, mouse and touch).
 - **v1.10.4**: Home's New episodes + Friends in one row: `homeRow` splits the columns (`--all`, `--n`).
+- **v1.10.5**: Home sizes on computers are at the end of `src/input.css`; `.hm-stage`'s top margin = the height of the greeting + name + "Continue" above the first card, so change it along with those.
 
 **Next steps**
 0. **When the owner reports back on v10.0,** check: MyAnimeList connect + a change showing up on MAL (the "Last sync

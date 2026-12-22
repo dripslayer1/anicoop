@@ -8182,7 +8182,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
         // ---------- v1.5 "What's new": after an update, a small window lists what changed (once per version, on this
         // device). Someone new gets the tour instead. Settings → Account opens it again.
         // Each release: bump APP_VERSION (the footer shows it) and put its list in WHATS_NEW.
-        const APP_VERSION = '1.10.4';
+        const APP_VERSION = '1.10.5';
         const WHATS_NEW = {
             '1.10.0': [
                 { icon: 'fa-bell', t: 'Notifications when anicoop is closed', d: 'Turn them on under Settings → Notifications → On this device. On an iPhone, add anicoop to your Home Screen first.' },

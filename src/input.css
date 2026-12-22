@@ -2697,3 +2697,38 @@ button.lyr-line:hover { color: rgb(var(--c-ink) / .7); }
 
 /* v1.10.4 wide monitors: your things use more of the left half */
 @media (min-width: 1600px) { .home-main.is-busy .home-left { max-width: 920px; } }
+
+/* v1.10.5 Home on a computer: every card in the bottom row the same height (a tall cover used to stretch its card), a bit
+   smaller; bigger sections; the posters start level with the Continue cards */
+.hm-tile { min-height: 88px; }
+.hm-tile > img { contain: size; }   /* (as high as its card, never the other way round) */
+@media (min-width: 900px) {
+  .hm-tile { height: 128px; min-height: 0; }
+  .hm-tile > img { width: 88px; height: 100%; }
+  .hm-info { gap: 6px; padding: 12px 14px; }
+}
+@media (min-width: 1400px) {   /* (narrower: the names wouldn't fit) */
+  .hm-world { padding: 16px; gap: 12px; }
+  .hm-world .tile-icon { width: 40px; height: 40px; border-radius: 13px; font-size: 16px; }
+  .hm-wn { font-size: 14.5px; }
+  .hm-wc { font-size: 12px; }
+}
+@media (min-width: 1024px) {
+  .is-busy .hm-stage { height: 490px; margin-top: calc(clamp(28px, 3.4vw, 46px) * 1.1 + 78px); }
+  .is-busy .hero-slot { width: 150px; margin-left: -75px; margin-top: -112px; }
+  .is-busy .hm-stage .i-tag { bottom: 26px !important; }   /* (under the poster, not on it) */
+}
+@media (min-width: 1600px) and (min-height: 1100px) {
+  .hm-card { height: 184px; }
+  .hm-world { padding: 26px 22px; gap: 16px; border-radius: 20px; }
+  .hm-world .tile-icon { width: 50px; height: 50px; border-radius: 16px; font-size: 20px; }
+  .hm-wn { font-size: 17px; }
+  .hm-wc { font-size: 14px; }
+  .hm-tile { height: 150px; }
+  .hm-tile > img { width: 104px; }
+  .hm-info { gap: 8px; padding: 14px 18px; }
+  .hm-info b { font-size: 16px; }
+  .hm-info small { font-size: 14px; }
+  .is-busy .hm-stage { height: 600px; }
+  .is-busy .hero-slot { width: 180px; margin-left: -90px; margin-top: -135px; }
+}
