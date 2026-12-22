@@ -1775,3 +1775,12 @@ No SQL, no Edge Function change.
   doesn't wait for the opening animation. The Continue row stops on whole cards; on smaller screens its end fades out.
 - **Hold and drag works up and down too** (mouse): the leaderboard and every other page, lists that scroll by themselves and
   windows. Let go while moving and it glides on. Text can still be selected, and holding a Continue card still reorders it.
+
+## v1.10.7 — Friends and New episodes scroll like Continue
+
+No SQL, no Edge Function change.
+
+- **Friends** and **New episodes** on Home are the same kind of row as Continue: same cards, same width, they scroll sideways
+  (up to 12 updates from friends). On phones too.
+- In all three rows a piece of the next card stays in sight and fades out, so you can see there's more. At the end nothing fades.
+- The posters on the right are the zigzag from before v1.10.6 again, as tall as the left half, with the old opening animation.
