@@ -1733,3 +1733,10 @@ No SQL, no Edge Function change.
   small request brings only what you're in the middle of, and the whole list takes over when it's there. +1 and Continue wait
   for that list, so an older saved count is never written back.
 - Lists over 1000 titles download in parallel blocks (`selectAll`).
+
+## v1.10.2 — Home uses its width
+
+No SQL, no Edge Function change.
+
+- **Home → New episodes and Friends** are cards with the title's cover, in a row over the whole width (a list on phones), where
+  they were a wide, mostly empty box. When only a few friends did something, up to 4 updates each are shown.

@@ -6774,11 +6774,12 @@ createApp({
             if (error) { homeActsAt = 0; return; }
             homeActs.value = (data || []).map(fixAdultRow);
         };
-        // (at most 2 per friend, so one busy evening doesn't fill it; "hide my activity" counts here too)
+        // (at most 2 per friend, so one busy evening doesn't fill it, more when only a few friends did something; "hide my activity" counts here too)
         const homeFriends = computed(() => {
             const n = {};
-            return homeActs.value.filter(a => a.media_title && !(a.extra?.adult || adultIds[a.media_id] === true) && activityOk(a) && (songsOn.value || a.media_type !== 'SONG') && !personOf(a.user_id).decor?.hideActivity
-                && (n[a.user_id] = (n[a.user_id] || 0) + 1) <= 2).slice(0, 6);
+            const ok = homeActs.value.filter(a => a.media_title && !(a.extra?.adult || adultIds[a.media_id] === true) && activityOk(a) && (songsOn.value || a.media_type !== 'SONG') && !personOf(a.user_id).decor?.hideActivity);
+            const max = Math.max(2, 5 - new Set(ok.map(a => a.user_id)).size);
+            return ok.filter(a => (n[a.user_id] = (n[a.user_id] || 0) + 1) <= max).slice(0, 6);
         });
         watch(() => currentAppView.value === 'home' && friendsList.value.map(f => f.id).join(), (v) => { if (v) { homeNow.value = Date.now(); loadHomeActs(); } }, { immediate: true });
         // Home with your things on it, or (nothing going on yet) the welcome page. Remembered, so the right one shows while
@@ -8168,7 +8169,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
         // ---------- v1.5 "What's new": after an update, a small window lists what changed (once per version, on this
         // device). Someone new gets the tour instead. Settings → Account opens it again.
         // Each release: bump APP_VERSION (the footer shows it) and put its list in WHATS_NEW.
-        const APP_VERSION = '1.10.1';
+        const APP_VERSION = '1.10.2';
         const WHATS_NEW = {
             '1.10.0': [
                 { icon: 'fa-bell', t: 'Notifications when anicoop is closed', d: 'Turn them on under Settings → Notifications → On this device. On an iPhone, add anicoop to your Home Screen first.' },

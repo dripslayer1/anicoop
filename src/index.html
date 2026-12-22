@@ -270,19 +270,24 @@
                 <div v-if="homeBusy && (homeAiring.length || homeFriends.length)" class="hm-panels intro-el i-late" style="--d:0">
                     <section v-if="homeAiring.length" class="hm-panel">
                         <h2 class="hm-h">New episodes</h2>
-                        <button v-for="x in homeAiring" :key="x.key" class="hm-line" @click.stop="fetchAnimeDetails(x.anime)">
-                            <img :src="x.anime.coverImage?.large" loading="lazy" decoding="async" alt="">
-                            <span class="min-w-0 flex-grow"><b>{{ titleOf(x.anime) }}</b><small>Episode {{ x.ep }}</small></span>
-                            <span class="hm-when" :class="{ 'is-out': x.out }">{{ x.when }}</span>
-                        </button>
+                        <div class="hm-tiles">
+                            <button v-for="x in homeAiring" :key="x.key" class="hm-tile" @click.stop="fetchAnimeDetails(x.anime)">
+                                <img :src="x.anime.coverImage?.large" loading="lazy" decoding="async" alt="">
+                                <span class="hm-info"><b class="line-clamp-2">{{ titleOf(x.anime) }}</b><small>Episode {{ x.ep }}</small><span class="hm-when" :class="{ 'is-out': x.out }">{{ x.when }}</span></span>
+                            </button>
+                        </div>
                     </section>
                     <section v-if="homeFriends.length" class="hm-panel">
                         <h2 class="hm-h">Friends</h2>
-                        <button v-for="a in homeFriends" :key="a.id" class="hm-line" @click.stop="openActivity(a)">
-                            <user-avatar :user="personOf(a.user_id)" :size="36"></user-avatar>
-                            <span class="min-w-0 flex-grow"><b>{{ personOf(a.user_id).username }}</b><small class="line-clamp-2">{{ activityLine(a) }}</small></span>
-                            <span class="hm-when">{{ timeAgo(a.created_at) }}</span>
-                        </button>
+                        <div class="hm-tiles">
+                            <button v-for="a in homeFriends" :key="a.id" class="hm-tile" @click.stop="openActivity(a)">
+                                <img v-if="a.media_cover" :src="a.media_cover" loading="lazy" decoding="async" alt="">
+                                <span class="hm-info">
+                                    <span class="hm-who"><user-avatar :user="personOf(a.user_id)" :size="28"></user-avatar><b class="truncate">{{ personOf(a.user_id).username }}</b><span class="hm-when">{{ timeAgo(a.created_at) }}</span></span>
+                                    <small class="line-clamp-3">{{ activityLine(a) }}</small>
+                                </span>
+                            </button>
+                        </div>
                     </section>
                 </div>
             </main>
