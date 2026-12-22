@@ -6781,7 +6781,18 @@ createApp({
             const n = {};
             const ok = homeActs.value.filter(a => a.media_title && !(a.extra?.adult || adultIds[a.media_id] === true) && activityOk(a) && (songsOn.value || a.media_type !== 'SONG') && !personOf(a.user_id).decor?.hideActivity);
             const max = Math.max(2, 5 - new Set(ok.map(a => a.user_id)).size);
-            return ok.filter(a => (n[a.user_id] = (n[a.user_id] || 0) + 1) <= max).slice(0, 6);
+            return ok.filter(a => (n[a.user_id] = (n[a.user_id] || 0) + 1) <= max).slice(0, 10);
+        });
+        // v1.10.4 both in one row, however many there are: the page keeps its height when a new episode shows up. All cards are
+        // equally wide; friends fill what the episodes leave free (at least half), more episodes than fit scroll sideways.
+        const homeSize = reactive({ w: window.innerWidth, h: window.innerHeight });
+        window.addEventListener('resize', () => { homeSize.w = window.innerWidth; homeSize.h = window.innerHeight; });
+        const homeRow = computed(() => {
+            const air = homeAiring.value.length, fr = homeFriends.value.length, { w, h } = homeSize;
+            if (w < 900) return { air, fr: Math.min(6, fr), all: 1 };   // (phones: a list)
+            const card = w >= 1600 && h >= 1100 ? 340 : 280, cols = Math.max(2, Math.floor((w - (w >= 1280 ? 240 : 112) + 14) / (card + 14)));
+            const a = Math.min(air, cols - Math.min(fr, Math.floor(cols / 2))), f = Math.min(fr, cols - a);
+            return { air: a, fr: f, all: a + f };
         });
         watch(() => currentAppView.value === 'home' && friendsList.value.map(f => f.id).join(), (v) => { if (v) { homeNow.value = Date.now(); loadHomeActs(); } }, { immediate: true });
         // Home with your things on it, or (nothing going on yet) the welcome page. Remembered, so the right one shows while
@@ -8171,7 +8182,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
         // ---------- v1.5 "What's new": after an update, a small window lists what changed (once per version, on this
         // device). Someone new gets the tour instead. Settings → Account opens it again.
         // Each release: bump APP_VERSION (the footer shows it) and put its list in WHATS_NEW.
-        const APP_VERSION = '1.10.3';
+        const APP_VERSION = '1.10.4';
         const WHATS_NEW = {
             '1.10.0': [
                 { icon: 'fa-bell', t: 'Notifications when anicoop is closed', d: 'Turn them on under Settings → Notifications → On this device. On an iPhone, add anicoop to your Home Screen first.' },
@@ -13080,7 +13091,7 @@ a{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:999px;back
             trailerOf, trailerUrl, trailerExternal, playTrailer, closeTrailer,
 
             recap, recapYear, recapSoon, recapNow, openRecap, recapGo, recapTap, recapShare, recapStats, canShareRecap,
-            homeBusy, homeFirst, homeWait, homeDo, homeCont, homeAiring, homeFriends, homeHello, soloReady, moreOpen, toggleMore, moreBadge, fromMore, listMore, listMoreOn,
+            homeBusy, homeFirst, homeWait, homeDo, homeCont, homeAiring, homeFriends, homeRow, homeHello, soloReady, moreOpen, toggleMore, moreBadge, fromMore, listMore, listMoreOn,
             notifications, notifOpen, unreadCount, bellNotifs, invOpen, invPulse, invCount, toggleInvites, openInviteTitle, openInviter, notifText, openNotification, markAllRead, clearNotifications, systemNotifOn, enableSystemNotifs,
             comments, commentsLoading, commentFilter, commentDraft, commentEp, commentPosting, commentEpisodes, countFor, shownComments, isSpoiler, revealed, setCommentFilter, postComment, deleteComment, epLabel,
             viewUserId, viewedUser, viewedStats, viewedIsFriend, openUser,

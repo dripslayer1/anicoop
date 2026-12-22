@@ -267,8 +267,8 @@
                 </div>
 
                 <!-- v1.9.0 new episodes + friends -->
-                <div v-if="homeBusy && (homeAiring.length || homeFriends.length)" class="hm-panels intro-el i-late" style="--d:0">
-                    <section v-if="homeAiring.length" class="hm-panel">
+                <div v-if="homeBusy && (homeAiring.length || homeFriends.length)" class="hm-panels intro-el i-late" :style="{ '--d': 0, '--all': homeRow.all }">
+                    <section v-if="homeAiring.length" class="hm-panel" :style="{ '--n': homeRow.air }">
                         <h2 class="hm-h">New episodes</h2>
                         <div class="hm-tiles">
                             <button v-for="x in homeAiring" :key="x.key" class="hm-tile" @click.stop="fetchAnimeDetails(x.anime)">
@@ -277,10 +277,10 @@
                             </button>
                         </div>
                     </section>
-                    <section v-if="homeFriends.length" class="hm-panel">
+                    <section v-if="homeFriends.length" class="hm-panel" :style="{ '--n': homeRow.fr }">
                         <h2 class="hm-h">Friends</h2>
                         <div class="hm-tiles">
-                            <button v-for="a in homeFriends" :key="a.id" class="hm-tile" @click.stop="openActivity(a)">
+                            <button v-for="a in homeFriends.slice(0, homeRow.fr)" :key="a.id" class="hm-tile" @click.stop="openActivity(a)">
                                 <img v-if="a.media_cover" :src="a.media_cover" loading="lazy" decoding="async" alt="">
                                 <span class="hm-info">
                                     <span class="hm-who"><user-avatar :user="personOf(a.user_id)" :size="28"></user-avatar><b class="truncate">{{ personOf(a.user_id).username }}</b><span class="hm-when">{{ timeAgo(a.created_at) }}</span></span>
