@@ -1749,3 +1749,10 @@ No SQL, no Edge Function change.
   screens already scrolled like that. The click after a drag doesn't open the card.
 - **Continue watching / reading / playing**: a quick drag scrolls now. To reorder, hold a card for a moment and then drag it, the
   same as on a phone.
+
+## v1.10.4 — One row under Home
+
+No SQL, no Edge Function change.
+
+- **Home**: New episodes and Friends share one row (`homeRow`), so a new episode no longer adds a mostly empty row and pushes the
+  rest of the page up. On wide monitors the left side is wider.

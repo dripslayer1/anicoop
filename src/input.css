@@ -2669,20 +2669,22 @@ button.lyr-line:hover { color: rgb(var(--c-ink) / .7); }
 .hm-who { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
 .hm-who .hm-when { margin-left: auto; }
 @media (min-width: 900px) {
-  .hm-tiles { grid-auto-flow: column; grid-auto-columns: minmax(290px, 480px); gap: 14px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: rgb(var(--c-line2)) transparent; padding-bottom: 8px; }
+  .hm-panels { grid-template-columns: repeat(var(--all), minmax(0, 600px)); gap: 14px; }
+  .hm-panel { grid-column: span var(--n); }
+  .hm-tiles { grid-auto-flow: column; grid-auto-columns: calc((100% - 14px * (var(--n) - 1)) / var(--n)); gap: 14px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: rgb(var(--c-line2)) transparent; padding-bottom: 8px; }
   .hm-tile { min-height: 138px; border-radius: 18px; }
   .hm-tile > img { width: 98px; }
   .hm-info { gap: 8px; padding: 14px 16px; }
   .hm-info b { font-size: 15px; }
   .hm-info small { font-size: 13px; }
 }
+/* (v1.10.4 New episodes + Friends share one row: --all cards wide, --n of them for each, see homeRow) */
 /* big monitors: larger cards, and what's left over is shared above and below instead of all at the bottom */
 @media (min-width: 1024px) { .home-main.is-busy { min-height: calc(100dvh - 72px); align-content: center; padding-bottom: 72px; } }
 @media (min-width: 1600px) and (min-height: 1100px) {
   .hm-card { flex-basis: 380px; height: 172px; }
   .hm-title { font-size: 17px; }
   .hm-world { padding: 18px; }
-  .hm-tiles { grid-auto-columns: minmax(340px, 560px); }
   .hm-tile { min-height: 184px; }
   .hm-tile > img { width: 130px; }
   .hm-info { padding: 16px 20px; }
@@ -2692,3 +2694,6 @@ button.lyr-line:hover { color: rgb(var(--c-ink) / .7); }
 
 /* v1.10.3 a sideways row is being dragged with the mouse */
 .row-dragging, .row-dragging * { cursor: grabbing !important; -webkit-user-select: none !important; user-select: none !important; }
+
+/* v1.10.4 wide monitors: your things use more of the left half */
+@media (min-width: 1600px) { .home-main.is-busy .home-left { max-width: 920px; } }
